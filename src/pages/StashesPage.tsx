@@ -10,7 +10,7 @@ import {
   stashDaysLasted,
 } from '../lib/stashStats';
 import { useData } from '../store/DataContext';
-import type { Stash } from '../lib/types';
+import type { Session, Stash } from '../lib/types';
 
 export function StashesPage() {
   const {
@@ -19,6 +19,7 @@ export function StashesPage() {
     updateStash,
     deleteStash,
     deleteSession,
+    updateSession,
     finishStash,
     setActiveStash,
   } = useData();
@@ -29,6 +30,9 @@ export function StashesPage() {
   type NewStashInput = Omit<Parameters<typeof addStash>[0], 'finishPreviousActive'>;
   const [pendingAdd, setPendingAdd] = useState<NewStashInput | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [editSession, setEditSession] = useState<Session | null>(null);
+  const [sessionAt, setSessionAt] = useState('');
+  const [sessionNote, setSessionNote] = useState('');
 
   const sorted = useMemo(
     () => [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
@@ -123,6 +127,17 @@ export function StashesPage() {
                           {formatDate(s.at)}
                           {s.note ? ` — ${s.note}` : ''}
                         </span>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => {
+                            setEditSession(s);
+                            setSessionAt(toLocalDateTime(s.at));
+                            setSessionNote(s.note ?? '');
+                          }}
+                        >
+                          Edit
+                        </button>
                         <button
                           type="button"
                           className="link-btn"
@@ -242,6 +257,36 @@ export function StashesPage() {
         </Modal>
       ) : null}
 
+      {editSession ? (
+        <Modal title="Edit session" onClose={() => setEditSession(null)}>
+          <label className="field">
+            <span>Time</span>
+            <input
+              type="datetime-local"
+              value={sessionAt}
+              onChange={(e) => setSessionAt(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Note</span>
+            <input value={sessionNote} onChange={(e) => setSessionNote(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={async () => {
+              await updateSession(editSession.id, {
+                at: new Date(sessionAt).toISOString(),
+                note: sessionNote,
+              });
+              setEditSession(null);
+            }}
+          >
+            Save
+          </button>
+        </Modal>
+      ) : null}
+
       {editing ? (
         <Modal title="Edit stash" onClose={() => setEditing(null)}>
           <StashForm
@@ -264,4 +309,10 @@ export function StashesPage() {
       ) : null}
     </div>
   );
+}
+
+function toLocalDateTime(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

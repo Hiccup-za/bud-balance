@@ -1,5 +1,7 @@
 import type { Stash } from './types';
+import { formatChartMonthLabel, formatChartWeekLabel } from './format';
 import {
+  addZonedDays,
   addZonedMonths,
   startOfZonedMonth,
   startOfZonedWeek,
@@ -24,7 +26,7 @@ export function purchaseSpendInRangeCents(
 
 export function spendForCurrentWeekCents(stashes: Stash[], now: Date): number {
   const start = startOfZonedWeek(now);
-  const end = startOfZonedWeek(addDays(start, 7));
+  const end = addZonedDays(start, 7);
   return purchaseSpendInRangeCents(stashes, start, end);
 }
 
@@ -40,10 +42,6 @@ export function spendForCurrentYearCents(stashes: Stash[], now: Date): number {
   return purchaseSpendInRangeCents(stashes, start, end);
 }
 
-function addDays(d: Date, n: number): Date {
-  return new Date(d.getTime() + n * 86_400_000);
-}
-
 export function spendBucketsByWeek(
   stashes: Stash[],
   weeks: number,
@@ -52,15 +50,14 @@ export function spendBucketsByWeek(
   const buckets: { label: string; cents: number; start: Date }[] = [];
   let weekStart = startOfZonedWeek(now);
   for (let i = 0; i < weeks; i++) {
-    const end = addDays(weekStart, 7);
+    const end = addZonedDays(weekStart, 7);
     const cents = purchaseSpendInRangeCents(stashes, weekStart, end);
-    const label = new Intl.DateTimeFormat('en-ZA', {
-      timeZone: 'Africa/Johannesburg',
-      day: 'numeric',
-      month: 'short',
-    }).format(weekStart);
-    buckets.unshift({ label, cents, start: weekStart });
-    weekStart = addDays(weekStart, -7);
+    buckets.unshift({
+      label: formatChartWeekLabel(weekStart, now),
+      cents,
+      start: weekStart,
+    });
+    weekStart = addZonedDays(weekStart, -7);
   }
   return buckets;
 }
@@ -75,12 +72,11 @@ export function spendBucketsByMonth(
   for (let i = 0; i < months; i++) {
     const end = addZonedMonths(mStart, 1);
     const cents = purchaseSpendInRangeCents(stashes, mStart, end);
-    const label = new Intl.DateTimeFormat('en-ZA', {
-      timeZone: 'Africa/Johannesburg',
-      month: 'short',
-      year: '2-digit',
-    }).format(mStart);
-    buckets.unshift({ label, cents, start: mStart });
+    buckets.unshift({
+      label: formatChartMonthLabel(mStart),
+      cents,
+      start: mStart,
+    });
     mStart = addZonedMonths(mStart, -1);
   }
   return buckets;

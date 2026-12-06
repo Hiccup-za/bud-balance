@@ -13,7 +13,7 @@ export function Layout() {
       <main className="main">
         <Outlet />
       </main>
-      <nav className="tab-bar" aria-label="Main">
+      <nav className="tab-bar" aria-label="Main" data-testid="tab-bar">
         {links.map((l) => (
           <NavLink
             key={l.to}

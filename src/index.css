@@ -41,15 +41,22 @@ body {
 
 .shell {
   min-height: 100dvh;
+  max-height: 100dvh;
   max-width: 480px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .main {
   flex: 1;
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px) + var(--space));
 }
 
 .page {
@@ -393,10 +400,9 @@ body {
 
 .chart {
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   gap: 8px;
-  height: 140px;
-  padding-top: 8px;
+  height: 152px;
 }
 
 .chart-bar-wrap {
@@ -404,7 +410,17 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
   height: 100%;
+}
+
+.chart-plot {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
 }
 
 .chart-bar {
@@ -412,12 +428,22 @@ body {
   max-width: 32px;
   background: var(--accent);
   border-radius: 4px 4px 0 0;
-  min-height: 4px;
+  min-height: 0;
+}
+
+.chart-bar.zero {
+  height: 1px;
+  min-height: 1px;
+  max-height: 1px;
+  background: var(--border);
+  opacity: 0.35;
 }
 
 .chart-label {
-  margin-top: 6px;
+  flex-shrink: 0;
+  margin-top: 8px;
   font-size: 0.65rem;
+  line-height: 1.2;
   color: var(--muted);
   text-align: center;
 }

@@ -1,0 +1,267 @@
+import { useMemo, useState } from 'react';
+import { Modal } from '../components/Modal';
+import { StashForm } from '../components/StashForm';
+import { useToast } from '../components/Toast';
+import { centsToRand } from '../lib/deriveStash';
+import { formatDate, formatGrams, formatZarFromCents } from '../lib/format';
+import {
+  sessionsForStash,
+  stashCostPerSessionCents,
+  stashDaysLasted,
+} from '../lib/stashStats';
+import { useData } from '../store/DataContext';
+import type { Stash } from '../lib/types';
+
+export function StashesPage() {
+  const {
+    data,
+    addStash,
+    updateStash,
+    deleteStash,
+    deleteSession,
+    finishStash,
+    setActiveStash,
+  } = useData();
+  const { showToast } = useToast();
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Stash | null>(null);
+  const [confirmFinishPrev, setConfirmFinishPrev] = useState(false);
+  type NewStashInput = Omit<Parameters<typeof addStash>[0], 'finishPreviousActive'>;
+  const [pendingAdd, setPendingAdd] = useState<NewStashInput | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const sorted = useMemo(
+    () => [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
+    [data.stashes],
+  );
+
+  const activeOther = data.activeStashId
+    ? data.stashes.find((s) => s.id === data.activeStashId && !s.finishedAt)
+    : null;
+
+  async function submitNew(values: NewStashInput) {
+    if (activeOther && !confirmFinishPrev) {
+      setPendingAdd(values);
+      setConfirmFinishPrev(true);
+      return null;
+    }
+    const err = await addStash({ ...values, finishPreviousActive: !!activeOther });
+    if (!err) {
+      setAdding(false);
+      setConfirmFinishPrev(false);
+      setPendingAdd(null);
+    }
+    return err;
+  }
+
+  return (
+    <div className="page" data-testid="page-stashes">
+      <header className="page-header row">
+        <h1>Stashes</h1>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => setAdding(true)}
+          data-testid="add-stash-btn"
+        >
+          Add
+        </button>
+      </header>
+
+      <ul className="list">
+        {sorted.map((stash) => {
+          const sessions = sessionsForStash(data.sessions, stash.id);
+          const cps = stashCostPerSessionCents(stash, sessions.length);
+          const days = stashDaysLasted(stash, data.sessions);
+          const isActive = stash.id === data.activeStashId && !stash.finishedAt;
+          const open = expanded === stash.id;
+
+          return (
+            <li key={stash.id} className="card list-item" data-testid="stash-row">
+              <button
+                type="button"
+                className="list-item-head"
+                onClick={() => setExpanded(open ? null : stash.id)}
+              >
+                <div>
+                  <p className="stash-name">
+                    {stash.name}
+                    {isActive ? <span className="badge">Active</span> : null}
+                    {stash.finishedAt ? <span className="badge muted">Finished</span> : null}
+                  </p>
+                  <p className="muted">
+                    {formatGrams(stash.grams)} · {formatZarFromCents(stash.costPerGramCents)}/g
+                  </p>
+                </div>
+                <span className="chevron">{open ? '▾' : '▸'}</span>
+              </button>
+              {open ? (
+                <div className="list-item-body">
+                  <dl className="stat-grid">
+                    <div>
+                      <dt>Price</dt>
+                      <dd>{formatZarFromCents(stash.priceCents)}</dd>
+                    </div>
+                    <div>
+                      <dt>Sessions</dt>
+                      <dd>{sessions.length}</dd>
+                    </div>
+                    <div>
+                      <dt>Cost / session</dt>
+                      <dd>{cps !== null ? formatZarFromCents(cps) : '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Days</dt>
+                      <dd>{days ?? '—'}</dd>
+                    </div>
+                  </dl>
+                  <p className="muted">Purchased {formatDate(stash.purchasedAt)}</p>
+                  <ul className="session-mini">
+                    {sessions.map((s) => (
+                      <li key={s.id} className="session-row">
+                        <span>
+                          {formatDate(s.at)}
+                          {s.note ? ` — ${s.note}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={async () => {
+                            if (!window.confirm('Delete this session?')) return;
+                            const undo = await deleteSession(s.id);
+                            showToast({
+                              message: undo.label,
+                              actionLabel: 'Undo',
+                              onAction: undo.restore,
+                            });
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="form-actions wrap">
+                    {!stash.finishedAt ? (
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        onClick={() => setActiveStash(stash.id)}
+                      >
+                        Set active
+                      </button>
+                    ) : null}
+                    {!stash.finishedAt ? (
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => finishStash(stash.id)}
+                      >
+                        Finish
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => setEditing(stash)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn danger"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete “${stash.name}” and its sessions?`)) return;
+                        const undo = await deleteStash(stash.id);
+                        showToast({
+                          message: undo.label,
+                          actionLabel: 'Undo',
+                          onAction: undo.restore,
+                        });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      {adding ? (
+        <Modal title="Add stash" onClose={() => setAdding(false)}>
+          <StashForm
+            submitLabel="Save"
+            onCancel={() => setAdding(false)}
+            onSubmit={async (v) => submitNew(v)}
+          />
+        </Modal>
+      ) : null}
+
+      {confirmFinishPrev && pendingAdd ? (
+        <Modal
+          title="Finish current stash?"
+          onClose={() => {
+            setConfirmFinishPrev(false);
+            setPendingAdd(null);
+          }}
+        >
+          <p>
+            “{activeOther?.name}” is still active. Mark it finished and start “
+            {pendingAdd.name}”?
+          </p>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => {
+                setConfirmFinishPrev(false);
+                setPendingAdd(null);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              data-testid="confirm-finish-prev"
+              onClick={async () => {
+                const err = await addStash({ ...pendingAdd, finishPreviousActive: true });
+                if (!err) {
+                  setAdding(false);
+                  setConfirmFinishPrev(false);
+                  setPendingAdd(null);
+                }
+              }}
+            >
+              Yes, finish and add
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {editing ? (
+        <Modal title="Edit stash" onClose={() => setEditing(null)}>
+          <StashForm
+            submitLabel="Update"
+            initial={{
+              name: editing.name,
+              grams: String(editing.grams),
+              priceRand: String(centsToRand(editing.priceCents)),
+              costPerGramRand: String(centsToRand(editing.costPerGramCents)),
+              purchasedAt: editing.purchasedAt,
+            }}
+            onCancel={() => setEditing(null)}
+            onSubmit={async (v) => {
+              const err = await updateStash(editing.id, v);
+              if (!err) setEditing(null);
+              return err;
+            }}
+          />
+        </Modal>
+      ) : null}
+    </div>
+  );
+}

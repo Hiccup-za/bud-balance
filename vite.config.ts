@@ -38,6 +38,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/cdn\.databuddy\.cc\/.*/i,
+            handler: 'NetworkOnly',
+          },
+        ],
       },
     }),
   ],

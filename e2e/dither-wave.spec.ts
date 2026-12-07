@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const NOW = new Date('2026-12-06T14:00:00.000Z');
-
 test.describe('Dither wave log session', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {

@@ -34,11 +34,11 @@ Times are stored as ISO timestamps and shown in **Africa/Johannesburg**.
 
 ## Backup and restore
 
-In **Settings**:
+In **You**:
 
-- **Export JSON** — full backup you can re-import later
+- **Export backup** — full JSON backup you can re-import later
 - **Export CSV** — readable spreadsheet of stashes and sessions
-- **Import JSON** — replaces local data with a backup file
+- **Import backup** — replaces local data with a backup file
 
 Export before clearing site data, switching browsers, or replacing your phone. Add to Home Screen on iPhone uses the same storage as Safari for that installed app.
 

@@ -10,14 +10,19 @@ export type StashFormValues = {
   purchasedAt: string;
 };
 
+export type StashFormSubmit = {
+  name: string;
+  grams: number | null;
+  priceRand: number | null;
+  costPerGramRand: number | null;
+  purchasedAt: string;
+  finishPrevious: boolean;
+};
+
 function toLocalInput(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromLocalInput(local: string): string {
-  return new Date(local).toISOString();
 }
 
 export function StashForm({
@@ -25,27 +30,23 @@ export function StashForm({
   submitLabel,
   onSubmit,
   onCancel,
+  finishPreviousName,
 }: {
   initial?: Partial<StashFormValues>;
   submitLabel: string;
-  onSubmit: (values: {
-    name: string;
-    grams: number | null;
-    priceRand: number | null;
-    costPerGramRand: number | null;
-    purchasedAt: string;
-  }) => Promise<string | null>;
+  onSubmit: (values: StashFormSubmit) => Promise<string | null>;
   onCancel: () => void;
+  /** When another stash is on the go, offer to finish it on save. */
+  finishPreviousName?: string;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [grams, setGrams] = useState(initial?.grams ?? '');
   const [priceRand, setPriceRand] = useState(initial?.priceRand ?? '');
   const [costPerGramRand, setCostPerGramRand] = useState(initial?.costPerGramRand ?? '');
   const [purchasedAt, setPurchasedAt] = useState(() =>
-    initial?.purchasedAt
-      ? toLocalInput(initial.purchasedAt)
-      : toLocalInput(new Date().toISOString()),
+    toLocalInput(initial?.purchasedAt ?? new Date().toISOString()),
   );
+  const [finishPrevious, setFinishPrevious] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,7 +65,8 @@ export function StashForm({
       grams: parseOptional(grams),
       priceRand: parseOptional(priceRand),
       costPerGramRand: parseOptional(costPerGramRand),
-      purchasedAt: fromLocalInput(purchasedAt),
+      purchasedAt: new Date(purchasedAt).toISOString(),
+      finishPrevious: Boolean(finishPreviousName) && finishPrevious,
     });
     setBusy(false);
     if (err) setError(err);
@@ -73,54 +75,60 @@ export function StashForm({
   return (
     <form className="form" onSubmit={handleSubmit}>
       <label className="field">
-        <span>Name / strain</span>
+        <span>Strain</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
           autoComplete="off"
+          placeholder="e.g. Durban Poison"
           data-testid="stash-name"
         />
       </label>
-      <label className="field">
-        <span>Amount (g)</span>
-        <input
-          inputMode="decimal"
-          value={grams}
-          onChange={(e) => setGrams(e.target.value)}
-          placeholder="Optional if price + cost/g"
-          data-testid="stash-grams"
-        />
-      </label>
-      <label className="field">
-        <span>Price (R)</span>
-        <input
-          inputMode="decimal"
-          value={priceRand}
-          onChange={(e) => setPriceRand(e.target.value)}
-          placeholder="Optional if two others set"
-          data-testid="stash-price"
-        />
-      </label>
-      <label className="field">
-        <span>Cost per gram (R)</span>
-        <input
-          inputMode="decimal"
-          value={costPerGramRand}
-          onChange={(e) => setCostPerGramRand(e.target.value)}
-          placeholder="Optional if two others set"
-          data-testid="stash-cpg"
-        />
-      </label>
+
+      <div className="trio">
+        <label className="field">
+          <span>Grams</span>
+          <input
+            inputMode="decimal"
+            value={grams}
+            onChange={(e) => setGrams(e.target.value)}
+            placeholder="7"
+            data-testid="stash-grams"
+          />
+        </label>
+        <label className="field">
+          <span>Price R</span>
+          <input
+            inputMode="decimal"
+            value={priceRand}
+            onChange={(e) => setPriceRand(e.target.value)}
+            placeholder="490"
+            data-testid="stash-price"
+          />
+        </label>
+        <label className="field">
+          <span>R / gram</span>
+          <input
+            inputMode="decimal"
+            value={costPerGramRand}
+            onChange={(e) => setCostPerGramRand(e.target.value)}
+            placeholder="70"
+            data-testid="stash-cpg"
+          />
+        </label>
+      </div>
       {preview.ok ? (
-        <p className="hint" data-testid="stash-derived-cpg">
-          Cost per gram: {formatZar(preview.value.costPerGramRand)}
+        <p className="derived" data-testid="stash-derived-cpg">
+          {formatZar(preview.value.costPerGramRand)} a gram · {preview.value.grams} g for{' '}
+          {formatZar(preview.value.priceRand)}
         </p>
       ) : (
-        <p className="hint-muted">{preview.error}</p>
+        <p className="derived muted">Fill in any two — the third works itself out.</p>
       )}
+
       <label className="field">
-        <span>Purchased</span>
+        <span>Bought</span>
         <input
           type="datetime-local"
           value={purchasedAt}
@@ -128,12 +136,25 @@ export function StashForm({
           data-testid="stash-purchased"
         />
       </label>
+
+      {finishPreviousName ? (
+        <label className="toggle">
+          <span>Finish {finishPreviousName} and start this one</span>
+          <input
+            type="checkbox"
+            checked={finishPrevious}
+            onChange={(e) => setFinishPrevious(e.target.checked)}
+            data-testid="finish-previous-toggle"
+          />
+        </label>
+      ) : null}
+
       {error ? <p className="form-error">{error}</p> : null}
-      <div className="form-actions">
-        <button type="button" className="btn secondary" onClick={onCancel}>
+      <div className="dock-row">
+        <button type="button" className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" className="btn primary" disabled={busy || !name.trim()}>
+        <button type="submit" className="btn btn-foil" disabled={busy || !name.trim()}>
           {submitLabel}
         </button>
       </div>

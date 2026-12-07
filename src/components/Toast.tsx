@@ -26,12 +26,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toast ? (
-        <div className="toast" role="status" data-testid="toast">
+        <div className="toast hb" role="status" data-testid="toast">
           <span>{toast.message}</span>
           {toast.actionLabel && toast.onAction ? (
             <button
               type="button"
-              className="toast-action"
+              className="toast-action foil"
+              style={{ color: 'var(--ink)' }}
               onClick={() => {
                 toast.onAction?.();
                 setToast(null);
@@ -46,6 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useToast() {
   const ctx = useContext(ToastContext);
   if (!ctx) throw new Error('useToast outside provider');

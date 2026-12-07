@@ -1,12 +1,6 @@
-import { expect, test } from '@playwright/test';
-import {
-  computeSpendProjection,
-  TRAILING_DAYS,
-} from '../src/lib/projection';
-import {
-  spendForCurrentMonthCents,
-  spendForCurrentWeekCents,
-} from '../src/lib/spend';
+import { expect, test, type Page } from '@playwright/test';
+import { formatRand } from '../src/lib/format';
+import { monthPace } from '../src/lib/glance';
 import type { AppData } from '../src/lib/types';
 
 const NOW = new Date('2026-12-06T14:00:00.000Z');
@@ -21,10 +15,12 @@ test.describe('Bud Balance flow', () => {
     await expect(page.getByTestId('app-loading')).toBeHidden({ timeout: 15000 });
   });
 
-  test('stash, sessions, spend and projection', async ({ page }) => {
+  test('add a stash, log sessions, finish, estimate what is left, wipe', async ({ page }) => {
+    await expect(page.getByTestId('no-active-stash')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    await page.getByRole('link', { name: 'Stashes' }).click();
+    // Add the first stash from Strains: any two of grams / price / R per gram
+    await page.getByRole('link', { name: 'Strains' }).click();
     await assertNoHorizontalOverflow(page);
     await page.getByTestId('add-stash-btn').click();
     await page.getByTestId('stash-name').fill('E2E Kush');
@@ -32,68 +28,102 @@ test.describe('Bud Balance flow', () => {
     await page.getByTestId('stash-price').fill('300');
     await expect(page.getByTestId('stash-derived-cpg')).toContainText('30');
     await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('stash-row')).toHaveCount(1);
 
-    await page.getByRole('link', { name: 'Home' }).click();
-    await expect(page.getByTestId('active-cpg')).toBeVisible();
+    await page.getByRole('link', { name: 'Tonight' }).click();
+    await expect(page.getByTestId('active-cpg')).toContainText('R30 a gram');
 
-    for (let i = 0; i < 3; i++) {
-      await page.getByTestId('log-session-btn').click();
-    }
+    // A plain tap on the knob must not log (no pocket logs)
+    await page.getByTestId('log-session-btn').click();
+    await expect(page.getByTestId('active-session-count')).toHaveText('0');
+
+    // Keyboard logs straight away
+    await logWithKeyboard(page);
+    await expect(page.getByTestId('active-session-count')).toHaveText('1');
+    await logWithKeyboard(page);
+    await expect(page.getByTestId('active-session-count')).toHaveText('2');
+
+    // Sliding the knob to the end logs
+    await slideToLog(page);
     await expect(page.getByTestId('active-session-count')).toHaveText('3');
-    await expect(page.getByTestId('active-cps')).toContainText('100');
+    await expect(page.getByTestId('active-cps')).toContainText('R100');
+    await expect(page.getByTestId('since-last')).toHaveText('now');
+
+    // Undo from the toast removes the last session, then log it again
+    await logWithKeyboard(page);
+    await expect(page.getByTestId('active-session-count')).toHaveText('4');
+    await page.getByTestId('toast').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByTestId('active-session-count')).toHaveText('3');
 
     await page.getByTestId('finish-stash-btn').click();
+    await expect(page.getByTestId('no-active-stash')).toBeVisible();
 
-    await page.getByRole('link', { name: 'Stashes' }).click();
-    await page.getByTestId('add-stash-btn').click();
+    // Second stash: 10 g gave 3 sessions, so 5 g should give 1–2
+    await page.getByTestId('add-first-stash').click();
     await page.getByTestId('stash-name').fill('Second Pack');
     await page.getByTestId('stash-grams').fill('5');
     await page.getByTestId('stash-price').fill('200');
     await page.getByRole('button', { name: 'Save' }).click();
-
-    await page.getByRole('link', { name: 'Home' }).click();
+    await expect(page.getByTestId('sessions-left')).toHaveText('1–2');
 
     const data = await readAppData(page);
-    const weekSpend = spendForCurrentWeekCents(data.stashes, NOW);
-    const monthSpend = spendForCurrentMonthCents(data.stashes, NOW);
-    const projection = computeSpendProjection({
-      stashes: data.stashes,
-      sessions: data.sessions,
-      now: NOW,
-      trailingDays: TRAILING_DAYS,
-    });
+    const pace = monthPace(data.stashes, data.sessions, NOW);
+    expect(pace).not.toBeNull();
+    expect(pace!.smokedCents).toBe(30000);
+    await expect(page.getByTestId('month-smoked')).toHaveText(
+      formatRand(pace!.smokedCents, { whole: true }),
+    );
 
-    expect(weekSpend).toBe(50000);
-    expect(monthSpend).toBe(50000);
-
-    await expect(page.getByTestId('spend-week')).toHaveText(formatZar(weekSpend));
-    await expect(page.getByTestId('spend-month')).toHaveText(formatZar(monthSpend));
-
-    expect(projection.ok).toBe(true);
-    if (projection.ok) {
-      await expect(page.getByTestId('proj-week')).toHaveText(
-        formatZar(projection.periods.weeklyCents),
-      );
-      await expect(page.getByTestId('proj-month')).toHaveText(
-        formatZar(projection.periods.monthlyCents),
-      );
-    }
-
-    await page.getByRole('link', { name: 'History' }).click();
+    await page.getByRole('link', { name: 'Trends' }).click();
+    await expect(page.getByTestId('history-timeline')).toBeVisible();
     await assertNoHorizontalOverflow(page);
-    await page.getByRole('link', { name: 'Settings' }).click();
+
+    await page.getByRole('link', { name: 'Strains' }).click();
+    await page.getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
+    await expect(page.getByTestId('strain-sheet')).toContainText('R100,00');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('strain-sheet')).toBeHidden();
+
+    await page.getByRole('link', { name: 'You' }).click();
     await assertNoHorizontalOverflow(page);
+    await page.getByTestId('wipe-btn').click();
+    await expect(page.getByTestId('wipe-btn')).toContainText('Tap again');
+    await page.getByTestId('wipe-btn').click();
+    await page.getByRole('link', { name: 'Tonight' }).click();
+    await expect(page.getByTestId('no-active-stash')).toBeVisible();
   });
 });
 
-async function assertNoHorizontalOverflow(page: import('@playwright/test').Page) {
+async function logWithKeyboard(page: Page) {
+  const slider = page.getByTestId('slide-to-log');
+  await expect(slider).toHaveClass(/idle/);
+  await page.getByTestId('log-session-btn').focus();
+  await page.keyboard.press('Enter');
+}
+
+async function slideToLog(page: Page) {
+  const slider = page.getByTestId('slide-to-log');
+  await expect(slider).toHaveClass(/idle/);
+  const knob = await page.getByTestId('log-session-btn').boundingBox();
+  const track = await slider.boundingBox();
+  if (!knob || !track) throw new Error('slider not laid out');
+  const y = knob.y + knob.height / 2;
+  await page.mouse.move(knob.x + knob.width / 2, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(knob.x + knob.width / 2 + ((track.width - knob.width) * i) / 10, y);
+  }
+  await page.mouse.up();
+}
+
+async function assertNoHorizontalOverflow(page: Page) {
   const ok = await page.evaluate(
     () => document.documentElement.scrollWidth <= window.innerWidth + 1,
   );
   expect(ok).toBe(true);
 }
 
-async function readAppData(page: import('@playwright/test').Page): Promise<AppData> {
+async function readAppData(page: Page): Promise<AppData> {
   return page.evaluate(
     () =>
       new Promise<AppData>((resolve, reject) => {
@@ -108,13 +138,4 @@ async function readAppData(page: import('@playwright/test').Page): Promise<AppDa
         };
       }),
   );
-}
-
-function formatZar(cents: number): string {
-  return new Intl.NumberFormat('en-ZA', {
-    style: 'currency',
-    currency: 'ZAR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(cents / 100);
 }

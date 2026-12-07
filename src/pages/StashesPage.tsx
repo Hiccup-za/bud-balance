@@ -1,318 +1,316 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { AddStashSheet } from '../components/AddStashSheet';
+import { HoloLayers } from '../components/Holo';
+import { useHolo } from '../hooks/useHolo';
 import { Modal } from '../components/Modal';
 import { StashForm } from '../components/StashForm';
 import { useToast } from '../components/Toast';
 import { centsToRand } from '../lib/deriveStash';
-import { formatDate, formatGrams, formatZarFromCents } from '../lib/format';
-import {
-  sessionsForStash,
-  stashCostPerSessionCents,
-  stashDaysLasted,
-} from '../lib/stashStats';
-import { useData } from '../store/DataContext';
+import { formatDate, formatDateTime, formatRand } from '../lib/format';
+import { estimateSessionsLeft, formatLeftRange, rankStrains, strainHue, type StrainRank } from '../lib/glance';
+import { sessionsForStash } from '../lib/stashStats';
 import type { Session, Stash } from '../lib/types';
+import { useData } from '../store/DataContext';
 
 export function StashesPage() {
-  const {
-    data,
-    addStash,
-    updateStash,
-    deleteStash,
-    deleteSession,
-    updateSession,
-    finishStash,
-    setActiveStash,
-  } = useData();
-  const { showToast } = useToast();
+  const { data } = useData();
+  const [sort, setSort] = useState<'value' | 'recent'>('value');
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<Stash | null>(null);
-  const [confirmFinishPrev, setConfirmFinishPrev] = useState(false);
-  type NewStashInput = Omit<Parameters<typeof addStash>[0], 'finishPreviousActive'>;
-  const [pendingAdd, setPendingAdd] = useState<NewStashInput | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [editSession, setEditSession] = useState<Session | null>(null);
-  const [sessionAt, setSessionAt] = useState('');
-  const [sessionNote, setSessionNote] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const sorted = useMemo(
-    () => [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
-    [data.stashes],
+  const ranked = useMemo(
+    () => rankStrains(data.stashes, data.sessions, data.activeStashId, sort),
+    [data, sort],
   );
-
-  const activeOther = data.activeStashId
-    ? data.stashes.find((s) => s.id === data.activeStashId && !s.finishedAt)
-    : null;
-
-  async function submitNew(values: NewStashInput) {
-    if (activeOther && !confirmFinishPrev) {
-      setPendingAdd(values);
-      setConfirmFinishPrev(true);
-      return null;
-    }
-    const err = await addStash({ ...values, finishPreviousActive: !!activeOther });
-    if (!err) {
-      setAdding(false);
-      setConfirmFinishPrev(false);
-      setPendingAdd(null);
-    }
-    return err;
-  }
+  const order = useMemo(() => {
+    const byDate = [...data.stashes].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt));
+    return new Map(byDate.map((s, i) => [s.id, i + 1]));
+  }, [data.stashes]);
+  const best = ranked.find((r) => r.isBestValue);
+  const open = openId ? data.stashes.find((s) => s.id === openId) ?? null : null;
 
   return (
-    <div className="page" data-testid="page-stashes">
-      <header className="page-header row">
-        <h1>Stashes</h1>
-        <button
-          type="button"
-          className="btn primary"
-          onClick={() => setAdding(true)}
-          data-testid="add-stash-btn"
-        >
-          Add
-        </button>
-      </header>
-
-      <ul className="list">
-        {sorted.map((stash) => {
-          const sessions = sessionsForStash(data.sessions, stash.id);
-          const cps = stashCostPerSessionCents(stash, sessions.length);
-          const days = stashDaysLasted(stash, data.sessions);
-          const isActive = stash.id === data.activeStashId && !stash.finishedAt;
-          const open = expanded === stash.id;
-
-          return (
-            <li key={stash.id} className="card list-item" data-testid="stash-row">
-              <button
-                type="button"
-                className="list-item-head"
-                onClick={() => setExpanded(open ? null : stash.id)}
-              >
-                <div>
-                  <p className="stash-name">
-                    {stash.name}
-                    {isActive ? <span className="badge">Active</span> : null}
-                    {stash.finishedAt ? <span className="badge muted">Finished</span> : null}
-                  </p>
-                  <p className="muted">
-                    {formatGrams(stash.grams)} · {formatZarFromCents(stash.costPerGramCents)}/g
-                  </p>
-                </div>
-                <span className="chevron">{open ? '▾' : '▸'}</span>
-              </button>
-              {open ? (
-                <div className="list-item-body">
-                  <dl className="stat-grid">
-                    <div>
-                      <dt>Price</dt>
-                      <dd>{formatZarFromCents(stash.priceCents)}</dd>
-                    </div>
-                    <div>
-                      <dt>Sessions</dt>
-                      <dd>{sessions.length}</dd>
-                    </div>
-                    <div>
-                      <dt>Cost / session</dt>
-                      <dd>{cps !== null ? formatZarFromCents(cps) : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>Days</dt>
-                      <dd>{days ?? '—'}</dd>
-                    </div>
-                  </dl>
-                  <p className="muted">Purchased {formatDate(stash.purchasedAt)}</p>
-                  <ul className="session-mini">
-                    {sessions.map((s) => (
-                      <li key={s.id} className="session-row">
-                        <span>
-                          {formatDate(s.at)}
-                          {s.note ? ` — ${s.note}` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          className="link-btn"
-                          onClick={() => {
-                            setEditSession(s);
-                            setSessionAt(toLocalDateTime(s.at));
-                            setSessionNote(s.note ?? '');
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="link-btn"
-                          onClick={async () => {
-                            if (!window.confirm('Delete this session?')) return;
-                            const undo = await deleteSession(s.id);
-                            showToast({
-                              message: undo.label,
-                              actionLabel: 'Undo',
-                              onAction: undo.restore,
-                            });
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="form-actions wrap">
-                    {!stash.finishedAt ? (
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        onClick={() => setActiveStash(stash.id)}
-                      >
-                        Set active
-                      </button>
-                    ) : null}
-                    {!stash.finishedAt ? (
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        onClick={() => finishStash(stash.id)}
-                      >
-                        Finish
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn secondary"
-                      onClick={() => setEditing(stash)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="btn danger"
-                      onClick={async () => {
-                        if (!window.confirm(`Delete “${stash.name}” and its sessions?`)) return;
-                        const undo = await deleteStash(stash.id);
-                        showToast({
-                          message: undo.label,
-                          actionLabel: 'Undo',
-                          onAction: undo.restore,
-                        });
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-
-      {adding ? (
-        <Modal title="Add stash" onClose={() => setAdding(false)}>
-          <StashForm
-            submitLabel="Save"
-            onCancel={() => setAdding(false)}
-            onSubmit={async (v) => submitNew(v)}
-          />
-        </Modal>
-      ) : null}
-
-      {confirmFinishPrev && pendingAdd ? (
-        <Modal
-          title="Finish current stash?"
-          onClose={() => {
-            setConfirmFinishPrev(false);
-            setPendingAdd(null);
-          }}
-        >
-          <p>
-            “{activeOther?.name}” is still active. Mark it finished and start “
-            {pendingAdd.name}”?
+    <div className="stack" data-testid="page-stashes">
+      <div className="page-head">
+        <div>
+          <h1 className="display chrome page-title">Strains</h1>
+          <p className="muted" style={{ marginTop: 8 }}>
+            {best
+              ? `${best.stash.name} gave you the most sessions per rand.`
+              : 'Every bag you buy becomes a card.'}
           </p>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => {
-                setConfirmFinishPrev(false);
-                setPendingAdd(null);
-              }}
-            >
-              Cancel
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="seg" role="group" aria-label="Sort strains">
+            <button type="button" className="px" aria-pressed={sort === 'value'} onClick={() => setSort('value')}>
+              Value
             </button>
-            <button
-              type="button"
-              className="btn primary"
-              data-testid="confirm-finish-prev"
-              onClick={async () => {
-                const err = await addStash({ ...pendingAdd, finishPreviousActive: true });
-                if (!err) {
-                  setAdding(false);
-                  setConfirmFinishPrev(false);
-                  setPendingAdd(null);
-                }
-              }}
-            >
-              Yes, finish and add
+            <button type="button" className="px" aria-pressed={sort === 'recent'} onClick={() => setSort('recent')}>
+              Recent
             </button>
           </div>
-        </Modal>
-      ) : null}
-
-      {editSession ? (
-        <Modal title="Edit session" onClose={() => setEditSession(null)}>
-          <label className="field">
-            <span>Time</span>
-            <input
-              type="datetime-local"
-              value={sessionAt}
-              onChange={(e) => setSessionAt(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Note</span>
-            <input value={sessionNote} onChange={(e) => setSessionNote(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="btn primary"
-            onClick={async () => {
-              await updateSession(editSession.id, {
-                at: new Date(sessionAt).toISOString(),
-                note: sessionNote,
-              });
-              setEditSession(null);
-            }}
-          >
-            Save
+          <button type="button" className="btn btn-foil btn-sm" onClick={() => setAdding(true)} data-testid="add-stash-btn">
+            + Add
           </button>
-        </Modal>
-      ) : null}
+        </div>
+      </div>
 
-      {editing ? (
-        <Modal title="Edit stash" onClose={() => setEditing(null)}>
-          <StashForm
-            submitLabel="Update"
-            initial={{
-              name: editing.name,
-              grams: String(editing.grams),
-              priceRand: String(centsToRand(editing.priceCents)),
-              costPerGramRand: String(centsToRand(editing.costPerGramCents)),
-              purchasedAt: editing.purchasedAt,
-            }}
-            onCancel={() => setEditing(null)}
-            onSubmit={async (v) => {
-              const err = await updateStash(editing.id, v);
-              if (!err) setEditing(null);
-              return err;
-            }}
-          />
-        </Modal>
-      ) : null}
+      <ul className="cards" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {ranked.map((r, i) => (
+          <li key={r.stash.id}>
+            <StrainCard rank={r} index={i} no={order.get(r.stash.id) ?? 0} onOpen={() => setOpenId(r.stash.id)} />
+          </li>
+        ))}
+        <li>
+          <button type="button" className="add-card" onClick={() => setAdding(true)}>
+            <span className="foil" style={{ width: 34, height: 34, borderRadius: 17, display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+            <span style={{ fontWeight: 600 }}>Add a stash</span>
+          </button>
+        </li>
+      </ul>
+
+      {adding ? <AddStashSheet onClose={() => setAdding(false)} /> : null}
+      {open ? <StrainSheet stash={open} onClose={() => setOpenId(null)} /> : null}
     </div>
   );
 }
 
-function toLocalDateTime(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number; index: number; onOpen: () => void }) {
+  const { stash } = rank;
+  const ref = useRef<HTMLButtonElement>(null);
+  useHolo(ref, 12);
+  const { data } = useData();
+  const left = rank.isActive ? estimateSessionsLeft(stash, data.stashes, data.sessions) : null;
+  const finished = stash.finishedAt !== null;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`strain-card holo tilt rise${finished ? ' finished' : ''}`}
+      style={{ ['--card-hue' as string]: `${strainHue(stash.name)}deg`, ['--d' as string]: index + 1 }}
+      onClick={onOpen}
+      data-testid="stash-row"
+    >
+      <HoloLayers />
+      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6, width: '100%' }}>
+        <span className="px">No.{String(no).padStart(2, '0')}</span>
+        {rank.isActive ? (
+          <span className="px badge" style={{ color: 'var(--amber)' }}>Smoking</span>
+        ) : rank.isBestValue ? (
+          <span className="px badge" style={{ color: 'var(--mint)' }}>Best value</span>
+        ) : finished ? (
+          <span className="px">{formatDate(stash.finishedAt!).replace(/ \d{4}$/, '')}</span>
+        ) : (
+          <span className="px">On hold</span>
+        )}
+      </span>
+      <span className="display nm emboss">{stash.name}</span>
+      <span style={{ flex: 1, minHeight: 16 }} />
+      <span className="display" style={{ fontSize: 24 }}>
+        {rank.valueCents !== null ? formatRand(rank.valueCents) : '—'}
+      </span>
+      <span style={{ fontSize: 12, fontWeight: 700 }}>a session</span>
+      <span className="ln" style={{ width: '100%' }}>
+        <span>{rank.sessions} sessions</span>
+        <span>{left ? `${formatLeftRange(left)} left` : rank.days ? `${rank.days} days` : 'new'}</span>
+      </span>
+      <span className="ln" style={{ width: '100%' }}>
+        <span>{stash.grams} g</span>
+        <span>{formatRand(stash.costPerGramCents, { whole: stash.costPerGramCents % 100 === 0 })}/g</span>
+      </span>
+    </button>
+  );
+}
+
+function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) {
+  const { data, updateStash, deleteStash, deleteSession, updateSession, finishStash, setActiveStash } = useData();
+  const { showToast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [editSession, setEditSession] = useState<Session | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+
+  const sessions = sessionsForStash(data.sessions, stash.id).slice().reverse();
+  const rank = rankStrains(data.stashes, data.sessions, data.activeStashId).find((r) => r.stash.id === stash.id);
+  const isActive = data.activeStashId === stash.id && stash.finishedAt === null;
+  const visible = showAll ? sessions : sessions.slice(0, 8);
+
+  if (editing) {
+    return (
+      <Modal title={`Edit ${stash.name}`} onClose={() => setEditing(false)}>
+        <StashForm
+          submitLabel="Update"
+          initial={{
+            name: stash.name,
+            grams: String(stash.grams),
+            priceRand: String(centsToRand(stash.priceCents)),
+            costPerGramRand: String(centsToRand(stash.costPerGramCents)),
+            purchasedAt: stash.purchasedAt,
+          }}
+          onCancel={() => setEditing(false)}
+          onSubmit={async ({ finishPrevious: _ignored, ...v }) => {
+            void _ignored;
+            const err = await updateStash(stash.id, v);
+            if (!err) setEditing(false);
+            return err;
+          }}
+        />
+      </Modal>
+    );
+  }
+
+  if (editSession) {
+    return <EditSessionSheet session={editSession} onClose={() => setEditSession(null)} onSave={async (patch) => {
+      await updateSession(editSession.id, patch);
+      setEditSession(null);
+    }} />;
+  }
+
+  return (
+    <Modal title={stash.name} onClose={onClose} testId="strain-sheet">
+      <div className="stack">
+        <div className="stat-row">
+          <div>
+            <div className="px muted">R / session</div>
+            <div className="v">{rank?.valueCents != null ? formatRand(rank.valueCents) : '—'}</div>
+          </div>
+          <div>
+            <div className="px muted">Sessions</div>
+            <div className="v">{sessions.length}</div>
+          </div>
+          <div>
+            <div className="px muted">Days</div>
+            <div className="v">{rank?.days ?? '—'}</div>
+          </div>
+        </div>
+        <p className="muted" style={{ fontSize: 14 }}>
+          {stash.grams} g for {formatRand(stash.priceCents)} · bought {formatDate(stash.purchasedAt)}
+          {stash.finishedAt ? ` · finished ${formatDate(stash.finishedAt)}` : ''}
+        </p>
+
+        <div className="dock-row" style={{ flexWrap: 'wrap' }}>
+          {!isActive ? (
+            <button type="button" className="btn btn-foil btn-sm" onClick={async () => {
+              await setActiveStash(stash.id);
+              showToast({ message: `Back on ${stash.name}.` });
+              onClose();
+            }}>
+              Smoke this
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={async () => {
+              await finishStash(stash.id);
+              showToast({ message: `${stash.name} finished.`, actionLabel: 'Undo', onAction: () => void setActiveStash(stash.id) });
+              onClose();
+            }}>
+              Finish
+            </button>
+          )}
+          <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+            Edit
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            data-testid="delete-stash-btn"
+            onClick={async () => {
+              if (!confirmDelete) {
+                setConfirmDelete(true);
+                window.setTimeout(() => setConfirmDelete(false), 4000);
+                return;
+              }
+              const undo = await deleteStash(stash.id);
+              showToast({ message: undo.label, actionLabel: 'Undo', onAction: () => void undo.restore() });
+              onClose();
+            }}
+          >
+            {confirmDelete ? 'Tap again to delete' : 'Delete'}
+          </button>
+        </div>
+
+        <div>
+          <div className="px muted" style={{ marginBottom: 6 }}>Sessions</div>
+          {sessions.length === 0 ? (
+            <p className="muted">None yet.</p>
+          ) : (
+            <ul className="session-list">
+              {visible.map((s) => (
+                <li key={s.id}>
+                  <span>
+                    {formatDateTime(s.at)}
+                    {s.note ? <span className="muted"> · {s.note}</span> : null}
+                  </span>
+                  <span style={{ display: 'flex', gap: 2 }}>
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ border: 0 }} onClick={() => setEditSession(s)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ border: 0, color: 'var(--danger)' }}
+                      onClick={async () => {
+                        const undo = await deleteSession(s.id);
+                        showToast({ message: undo.label, actionLabel: 'Undo', onAction: () => void undo.restore() });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sessions.length > 8 ? (
+            <button type="button" className="btn btn-ghost btn-sm" style={{ border: 0, marginTop: 4 }} onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Show fewer' : `Show all ${sessions.length}`}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function EditSessionSheet({
+  session,
+  onClose,
+  onSave,
+}: {
+  session: Session;
+  onClose: () => void;
+  onSave: (patch: { at: string; note: string }) => Promise<void>;
+}) {
+  const [at, setAt] = useState(() => {
+    const d = new Date(session.at);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const [note, setNote] = useState(session.note ?? '');
+  return (
+    <Modal title="Edit session" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          await onSave({ at: new Date(at).toISOString(), note });
+        }}
+      >
+        <label className="field">
+          <span>When</span>
+          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Note</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <button type="submit" className="btn btn-foil">
+          Save
+        </button>
+      </form>
+    </Modal>
+  );
 }

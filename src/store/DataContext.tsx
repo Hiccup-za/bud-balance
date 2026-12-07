@@ -43,7 +43,7 @@ type DataContextValue = {
   deleteStash: (id: string) => Promise<UndoAction>;
   finishStash: (id: string, finishedAt?: string) => Promise<void>;
   setActiveStash: (id: string) => Promise<void>;
-  logSession: (stashId: string, at?: string, note?: string) => Promise<void>;
+  logSession: (stashId: string, at?: string, note?: string) => Promise<string>;
   updateSession: (
     id: string,
     patch: { at?: string; note?: string; stashId?: string },
@@ -227,6 +227,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           sessions: [...prev.sessions, session],
           activeStashId: prev.activeStashId ?? stashId,
         }));
+        return session.id;
       },
 
       async updateSession(id, patch) {

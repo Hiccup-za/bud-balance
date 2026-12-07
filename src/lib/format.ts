@@ -58,3 +58,18 @@ export function formatDateTime(iso: string): string {
 export function formatGrams(grams: number): string {
   return `${grams.toFixed(grams % 1 === 0 ? 0 : 2)} g`;
 }
+const randDigits = new Intl.NumberFormat('en-ZA', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const randWholeDigits = new Intl.NumberFormat('en-ZA', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+/** Tight rand for big numbers in the UI: `R28,82`, or `R503` when whole. */
+export function formatRand(cents: number, opts: { whole?: boolean } = {}): string {
+  const sign = cents < 0 ? '−' : '';
+  const abs = Math.abs(cents) / 100;
+  return `${sign}R${(opts.whole ? randWholeDigits : randDigits).format(opts.whole ? Math.round(abs) : abs)}`;
+}

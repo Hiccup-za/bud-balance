@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
+import { readHue, saveHue } from '../lib/hue';
 import { useData } from '../store/DataContext';
 
 export function SettingsPage() {
@@ -8,24 +9,24 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [hue, setHue] = useState(() => readHue());
+  const [armed, setArmed] = useState(false);
 
   async function downloadJson() {
     const json = await exportJson();
     downloadFile('bud-balance-backup.json', json, 'application/json');
-    setMessage('JSON export downloaded.');
+    setMessage('Backup downloaded.');
   }
 
   function downloadCsv() {
-    const csv = exportCsv(data);
-    downloadFile('bud-balance.csv', csv, 'text/csv');
-    setMessage('CSV export downloaded.');
+    downloadFile('bud-balance.csv', exportCsv(data), 'text/csv');
+    setMessage('CSV downloaded.');
   }
 
   async function onImportFile(file: File) {
     setImportError(null);
     try {
-      const text = await file.text();
-      await importData(text);
+      await importData(await file.text());
       setMessage('Backup imported.');
     } catch (e) {
       setImportError(e instanceof Error ? e.message : 'Import failed.');
@@ -33,68 +34,87 @@ export function SettingsPage() {
   }
 
   async function onWipe() {
-    if (
-      !window.confirm(
-        'Delete all stashes, sessions and settings on this device? This cannot be undone.',
-      )
-    ) {
+    if (!armed) {
+      setArmed(true);
+      window.setTimeout(() => setArmed(false), 4000);
       return;
     }
-    if (!window.confirm('Really wipe all data?')) return;
+    setArmed(false);
     await wipeAll();
-    setMessage('All data wiped.');
+    setMessage('Everything wiped.');
   }
 
   return (
-    <div className="page" data-testid="page-settings">
-      <header className="page-header">
-        <h1>Settings</h1>
-      </header>
+    <div className="stack" data-testid="page-settings" style={{ maxWidth: 720 }}>
+      <h1 className="display chrome page-title">You</h1>
 
-      <section className="card">
-        <h2 className="card-title">Backup</h2>
-        <p className="muted">
-          Data stays on this device in IndexedDB. Export before clearing browser data or
-          switching phones.
-        </p>
-        <div className="stack">
-          <button type="button" className="btn primary" onClick={downloadJson}>
-            Export JSON
-          </button>
-          <button type="button" className="btn secondary" onClick={downloadCsv}>
-            Export CSV
-          </button>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => fileRef.current?.click()}
-          >
-            Import JSON
-          </button>
+      <section className="tile hb" style={{ gap: 12 }}>
+        <span className="px tile-label">Foil</span>
+        <div className="hue-preview foil" aria-hidden="true" />
+        <label className="field">
+          <span>Shift the colours</span>
           <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
+            type="range"
+            className="hue-range"
+            min={0}
+            max={359}
+            value={hue}
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onImportFile(f);
-              e.target.value = '';
+              const v = Number(e.target.value);
+              setHue(v);
+              saveHue(v);
             }}
+            data-testid="hue-range"
           />
-        </div>
-        {importError ? <p className="form-error">{importError}</p> : null}
-        {message ? <p className="hint">{message}</p> : null}
+        </label>
       </section>
 
-      <section className="card danger-zone">
-        <h2 className="card-title">Danger zone</h2>
-        <button type="button" className="btn danger" onClick={onWipe} data-testid="wipe-btn">
-          Wipe all data
+      <section className="tile hb" style={{ gap: 12 }}>
+        <span className="px tile-label">Backup</span>
+        <p className="muted" style={{ fontSize: 14 }}>
+          Your stashes and sessions live on this device only. Back up before clearing your browser or
+          switching phones.
+        </p>
+        <div className="dock-row" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-foil" onClick={downloadJson}>
+            Export backup
+          </button>
+          <button type="button" className="btn" onClick={downloadCsv}>
+            Export CSV
+          </button>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            Import backup
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void onImportFile(f);
+            e.target.value = '';
+          }}
+        />
+        {importError ? <p className="form-error">{importError}</p> : null}
+        {message ? (
+          <p className="mint" role="status" style={{ fontSize: 14 }}>
+            {message}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="tile hb" style={{ gap: 12 }}>
+        <span className="px tile-label">Danger zone</span>
+        <button type="button" className="btn btn-danger" onClick={onWipe} data-testid="wipe-btn">
+          {armed ? 'Tap again — this deletes everything' : 'Wipe all data'}
         </button>
       </section>
 
-      <p className="muted footnote">Times use Africa/Johannesburg. Money in ZAR.</p>
+      <p className="px muted" style={{ textAlign: 'center', padding: '8px 0 16px' }}>
+        Times in Africa/Johannesburg · money in ZAR
+      </p>
     </div>
   );
 }

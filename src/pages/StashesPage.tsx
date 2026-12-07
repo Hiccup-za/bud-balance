@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DitherWaveCanvas } from '../components/dither/DitherWaveCanvas';
 import { useWaveSequence } from '../components/dither/useWaveProgress';
 import { PixelLabel } from '../components/PixelDisplay';
@@ -293,12 +293,7 @@ export function StashesPage() {
       ) : null}
 
       {saveWave.phase === 'out' ? (
-        <DitherWaveCanvas
-          mode="out"
-          progress={saveWave.progress}
-          intensity={0.42}
-          className="bb-save-wave"
-        />
+        <SaveWaveOverlay gatherT={saveWave.gatherT} swellT={saveWave.swellT} />
       ) : null}
 
       {editing ? (
@@ -321,6 +316,44 @@ export function StashesPage() {
           />
         </Modal>
       ) : null}
+    </div>
+  );
+}
+
+function SaveWaveOverlay({
+  gatherT,
+  swellT,
+}: {
+  gatherT: number;
+  swellT: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [origin, setOrigin] = useState<{ x: number; y: number; w: number; h: number } | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    setOrigin({
+      x: box.width * 0.5 - 70,
+      y: box.height - 96,
+      w: 140,
+      h: 44,
+    });
+  }, []);
+
+  return (
+    <div ref={ref} className="bb-save-wave">
+      <DitherWaveCanvas
+        mode="out"
+        gatherT={gatherT}
+        swellT={swellT}
+        dissolve={swellT * 0.4}
+        originRect={origin}
+        className="bb-save-wave-canvas"
+      />
     </div>
   );
 }

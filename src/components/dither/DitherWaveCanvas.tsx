@@ -1,40 +1,65 @@
 import { useEffect, useRef } from 'react';
-import { bayerDither, type Rgb } from '../../lib/bayer';
-import {
-  DEFAULT_WAVE_BANDS,
-  sampleAmbientWave,
-  sampleWavePixel,
-  type WaveBand,
-  type WaveOrigin,
-} from '../../lib/ditherWave';
+import type { Rgb } from '../../lib/bayer';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-
-const PIXEL = 3;
-const BASE_RGB: Rgb = [14, 16, 20];
+import {
+  sampleAmbientField,
+  sampleGatherPixel,
+  sampleSwellPixel,
+  WAVE_PIXEL,
+  type WaveRect,
+} from '../../lib/waveFrame';
 
 export type DitherWaveMode = 'idle' | 'out' | 'in' | 'ambient';
 
 type Props = {
   mode: DitherWaveMode;
-  progress: number;
-  origin?: WaveOrigin;
-  intensity?: number;
-  bands?: WaveBand[];
+  gatherT: number;
+  swellT: number;
   dissolve?: number;
+  originRect: WaveRect | null;
   className?: string;
   paused?: boolean;
-  onFrame?: (progress: number) => void;
+  testId?: string;
 };
+
+function paintPixel(
+  data: Uint8ClampedArray,
+  pw: number,
+  ph: number,
+  dpr: number,
+  gx: number,
+  gy: number,
+  rgb: Rgb,
+  alpha: number,
+) {
+  const x0 = Math.floor(gx * WAVE_PIXEL * dpr);
+  const y0 = Math.floor(gy * WAVE_PIXEL * dpr);
+  const ps = Math.ceil(WAVE_PIXEL * dpr);
+  const a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
+  for (let dy = 0; dy < ps; dy++) {
+    for (let dx = 0; dx < ps; dx++) {
+      const x = x0 + dx;
+      const y = y0 + dy;
+      if (x >= pw || y >= ph) continue;
+      const i = (y * pw + x) * 4;
+      const blend = a / 255;
+      data[i] = Math.round(data[i]! * (1 - blend) + rgb[0] * blend);
+      data[i + 1] = Math.round(data[i + 1]! * (1 - blend) + rgb[1] * blend);
+      data[i + 2] = Math.round(data[i + 2]! * (1 - blend) + rgb[2] * blend);
+      data[i + 3] = Math.max(data[i + 3]!, a);
+    }
+  }
+}
 
 export function DitherWaveCanvas({
   mode,
-  progress,
-  origin,
-  intensity = 1,
-  bands = DEFAULT_WAVE_BANDS,
+  gatherT,
+  swellT,
   dissolve = 0,
+  originRect,
   className,
   paused = false,
+  testId = 'dither-wave-canvas',
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
@@ -43,8 +68,8 @@ export function DitherWaveCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const parent = canvas.parentElement;
-    if (!parent) return;
+    const host = canvas.parentElement;
+    if (!host) return;
 
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
@@ -57,9 +82,9 @@ export function DitherWaveCanvas({
       (entries) => {
         inView = entries[0]?.isIntersecting ?? true;
       },
-      { threshold: 0.05 },
+      { threshold: 0.02 },
     );
-    io.observe(canvas);
+    io.observe(host);
 
     const onVis = () => {
       visible = !document.hidden;
@@ -67,12 +92,10 @@ export function DitherWaveCanvas({
     document.addEventListener('visibilitychange', onVis);
 
     const draw = (time: number) => {
-      if (!visible || !inView || paused) {
-        raf = requestAnimationFrame(draw);
-        return;
-      }
+      raf = requestAnimationFrame(draw);
+      if (!visible || !inView || paused) return;
 
-      const rect = parent.getBoundingClientRect();
+      const rect = host.getBoundingClientRect();
       const w = Math.max(1, Math.floor(rect.width));
       const h = Math.max(1, Math.floor(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -85,84 +108,65 @@ export function DitherWaveCanvas({
         canvas.style.height = `${h}px`;
       }
 
-      const cols = Math.ceil(w / PIXEL);
-      const rows = Math.ceil(h / PIXEL);
+      ctx.clearRect(0, 0, pw, ph);
+
+      const cols = Math.ceil(w / WAVE_PIXEL);
+      const rows = Math.ceil(h / WAVE_PIXEL);
       const img = ctx.createImageData(pw, ph);
       const data = img.data;
 
-      const waveOrigin: WaveOrigin = origin ?? {
-        x: 0.5,
-        y: 0.92,
-        rx: 0.38,
-        ry: 0.07,
-      };
-
-      const maxR = 1.35;
-      const showWave = mode === 'out' || mode === 'in';
-      const prog =
-        reduced && showWave
-          ? mode === 'out'
-            ? 1
-            : 0
-          : progress;
-
       if (mode === 'ambient') {
         ambientRef.current = time / 1000;
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            const px = sampleAmbientField(gx, gy, cols, rows, ambientRef.current);
+            if (!px) continue;
+            paintPixel(data, pw, ph, dpr, gx, gy, px.rgb, px.alpha);
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return;
       }
+
+      const active = mode === 'out' || mode === 'in';
+      if (!active || !originRect) {
+        ctx.putImageData(img, 0, 0);
+        return;
+      }
+
+      const gT = reduced ? 1 : gatherT;
+      const sT = reduced ? (mode === 'out' ? 1 : 0) : swellT;
+      const dir = mode === 'in' ? 'in' : 'out';
 
       for (let gy = 0; gy < rows; gy++) {
         for (let gx = 0; gx < cols; gx++) {
-          const px = (gx + 0.5) / cols;
-          const py = (gy + 0.5) / rows;
+          const px = (gx + 0.5) * WAVE_PIXEL;
+          const py = (gy + 0.5) * WAVE_PIXEL;
+          let sample = null;
 
-          let lit = 0.04;
-          let rgb: Rgb = BASE_RGB;
-
-          if (mode === 'ambient') {
-            lit = sampleAmbientWave(px, py, ambientRef.current, 0.1 * intensity);
-          } else if (showWave && prog > 0.001) {
-            const dissolveAmt = mode === 'in' ? dissolve : mode === 'out' ? dissolve : 0;
-            lit = sampleWavePixel({
+          if (gT < 1 && mode === 'out') {
+            sample = sampleGatherPixel(px, py, gx, gy, gT, originRect, w, h);
+          }
+          if (!sample && sT > 0) {
+            sample = sampleSwellPixel(
               px,
               py,
-              progress: prog,
-              maxRadius: maxR,
-              origin: waveOrigin,
-              baseColor: BASE_RGB,
-              bands,
-              intensity,
-              dissolve: dissolveAmt,
-            });
-            if (lit > 0.2) {
-              rgb = [212, 146, 42];
-              if (lit > 0.45) rgb = [232, 236, 228];
-              if (lit > 0.65) rgb = [92, 184, 127];
-            }
+              sT,
+              dir,
+              originRect,
+              w,
+              h,
+              dissolve,
+            );
           }
 
-          const on = bayerDither(lit, gx, gy);
-          if (!on) continue;
-
-          const x0 = Math.floor(gx * PIXEL * dpr);
-          const y0 = Math.floor(gy * PIXEL * dpr);
-          const ps = Math.ceil(PIXEL * dpr);
-          for (let dy = 0; dy < ps; dy++) {
-            for (let dx = 0; dx < ps; dx++) {
-              const x = x0 + dx;
-              const y = y0 + dy;
-              if (x >= pw || y >= ph) continue;
-              const i = (y * pw + x) * 4;
-              data[i] = rgb[0];
-              data[i + 1] = rgb[1];
-              data[i + 2] = rgb[2];
-              data[i + 3] = Math.round(255 * Math.min(1, lit + 0.15));
-            }
+          if (sample) {
+            paintPixel(data, pw, ph, dpr, gx, gy, sample.rgb, sample.alpha);
           }
         }
       }
 
       ctx.putImageData(img, 0, 0);
-      raf = requestAnimationFrame(draw);
     };
 
     raf = requestAnimationFrame(draw);
@@ -171,7 +175,7 @@ export function DitherWaveCanvas({
       io.disconnect();
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [mode, progress, origin, intensity, bands, dissolve, paused, reduced]);
+  }, [mode, gatherT, swellT, dissolve, originRect, paused, reduced]);
 
   if (mode === 'idle') return null;
 
@@ -180,7 +184,7 @@ export function DitherWaveCanvas({
       ref={canvasRef}
       className={className}
       aria-hidden
-      data-testid="dither-wave-canvas"
+      data-testid={testId}
     />
   );
 }

@@ -79,7 +79,7 @@ export function HomePage() {
       <section className="bb-hero" data-testid="home-hero">
         <AmbientDither />
         <div className="bb-hero-inner">
-          <p className="bb-hero-label">Total this month</p>
+          <p className="bb-sans-label">Total this month</p>
           <PixelAmount cents={monthSpend} testId="spend-month-hero" />
           <p className="muted bb-hero-sub">
             This week <span data-testid="spend-week">{formatZarFromCents(weekSpend)}</span>
@@ -90,7 +90,9 @@ export function HomePage() {
       {active ? (
         <WaveCard
           phase={wave.phase}
-          progress={wave.progress}
+          gatherT={wave.gatherT}
+          swellT={wave.swellT}
+          scale={wave.scale}
           dissolve={wave.dissolve}
           testId="active-stash-card"
           overlay={
@@ -151,6 +153,7 @@ export function HomePage() {
             className="btn primary large"
             onClick={quickLog}
             data-testid="log-session-btn"
+            data-wave-origin=""
             disabled={wave.phase !== 'idle'}
           >
             Log session

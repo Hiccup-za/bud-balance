@@ -19,17 +19,44 @@ test.describe('Dither wave log session', () => {
   test('full wave then confirmation with motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByTestId('log-session-btn').click();
-    await expect(page.getByTestId('dither-wave-canvas')).toBeVisible({ timeout: 3000 });
-    await expect(page.getByTestId('session-confirm')).toBeVisible({ timeout: 4000 });
+    const cardWave = page.getByTestId('active-stash-card').getByTestId('dither-wave-canvas');
+    await expect(cardWave).toBeVisible({ timeout: 3000 });
+
+    await page.waitForTimeout(500);
+    const overlay = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="active-stash-card"]');
+      const canvas = card?.querySelector('[data-testid="dither-wave-canvas"]');
+      if (!card || !canvas) return null;
+      const c = card.getBoundingClientRect();
+      const v = canvas.getBoundingClientRect();
+      return {
+        wDiff: Math.abs(c.width - v.width),
+        hDiff: Math.abs(c.height - v.height),
+        topDiff: Math.abs(c.top - v.top),
+        leftDiff: Math.abs(c.left - v.left),
+      };
+    });
+    expect(overlay).not.toBeNull();
+    if (overlay) {
+      expect(overlay.wDiff).toBeLessThan(10);
+      expect(overlay.hDiff).toBeLessThan(10);
+      expect(overlay.topDiff).toBeLessThan(6);
+      expect(overlay.leftDiff).toBeLessThan(6);
+    }
+
+    await expect(page.getByTestId('session-confirm')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('confirm-session-count')).toHaveText('1');
     await page.getByTestId('session-done-btn').click();
-    await expect(page.getByTestId('session-confirm')).toBeHidden({ timeout: 4000 });
+    await expect(page.getByTestId('session-confirm')).toBeHidden({ timeout: 5000 });
   });
 
   test('reduced motion skips animation but keeps confirmation', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByTestId('log-session-btn').click();
     await expect(page.getByTestId('session-confirm')).toBeVisible({ timeout: 2000 });
+    await expect(
+      page.getByTestId('active-stash-card').getByTestId('dither-wave-canvas'),
+    ).toHaveCount(0);
     await page.getByTestId('session-done-btn').click();
     await expect(page.getByTestId('session-confirm')).toBeHidden({ timeout: 2000 });
   });

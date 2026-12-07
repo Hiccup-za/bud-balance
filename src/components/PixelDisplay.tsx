@@ -14,6 +14,12 @@ export function PixelAmount({
   );
 }
 
+/** Section / page titles — Silkscreen at readable size. */
 export function PixelLabel({ children }: { children: string }) {
   return <span className="bb-pixel-label">{children}</span>;
+}
+
+/** Small caps metadata — system sans, not micro Silkscreen. */
+export function SansLabel({ children }: { children: string }) {
+  return <span className="bb-sans-label">{children}</span>;
 }

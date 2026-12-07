@@ -4,9 +4,11 @@ export function AmbientDither() {
   return (
     <DitherWaveCanvas
       mode="ambient"
-      progress={0}
-      intensity={0.7}
+      gatherT={0}
+      swellT={0}
+      originRect={null}
       className="bb-ambient-wave"
+      testId="ambient-dither-canvas"
     />
   );
 }

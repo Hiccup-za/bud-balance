@@ -3,9 +3,9 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
-import { getSessionCookie } from 'better-auth/cookies';
 import { auth } from '../server/auth';
 import { isPublicPath } from '../server/public-routes';
+import { validateSessionNode } from '../server/validate-session-node';
 import {
   clearTestMagicLinks,
   getLastTestMagicLink,
@@ -34,13 +34,16 @@ function sendRedirect(res: ServerResponse, location: string) {
   res.end();
 }
 
-function maybeGuardRequest(req: IncomingMessage, res: ServerResponse, pathname: string): boolean {
+async function maybeGuardRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+): Promise<boolean> {
   if (isPublicPath(pathname)) {
     return false;
   }
   const headers = fromNodeHeaders(req.headers);
-  const session = getSessionCookie(headers);
-  if (!session) {
+  if (!(await validateSessionNode(headers))) {
     const next = pathname !== '/' ? `?next=${encodeURIComponent(pathname)}` : '';
     sendRedirect(res, `/login${next}`);
     return true;
@@ -61,7 +64,7 @@ function serveStatic(pathname: string, res: ServerResponse): boolean {
   return true;
 }
 
-createServer((req, res) => {
+async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
   const { pathname } = url;
 
@@ -101,7 +104,7 @@ createServer((req, res) => {
     return;
   }
 
-  if (maybeGuardRequest(req, res, pathname)) {
+  if (await maybeGuardRequest(req, res, pathname)) {
     return;
   }
 
@@ -116,6 +119,10 @@ createServer((req, res) => {
   }
 
   serveStatic('/index.html', res);
+}
+
+createServer((req, res) => {
+  void handle(req, res);
 }).listen(port, '127.0.0.1', () => {
   // eslint-disable-next-line no-console
   console.log(`E2E server listening on http://127.0.0.1:${port}`);

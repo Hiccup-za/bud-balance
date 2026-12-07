@@ -6,6 +6,19 @@ test.describe('auth', () => {
     await request.delete('/api/test/last-magic-link');
   });
 
+  test('forged session cookie is rejected', async ({ page, context }) => {
+    await context.addCookies([
+      {
+        name: 'better-auth.session_token',
+        value: 'forged-not-a-real-session',
+        url: 'http://127.0.0.1:4173',
+      },
+    ]);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId('page-login')).toBeVisible();
+  });
+
   test('signed-out visitors are redirected to login', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/login/);

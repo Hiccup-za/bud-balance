@@ -35,7 +35,7 @@ export function LoginPage() {
     <div className="login-page" data-testid="page-login">
       <div className="login-card card">
         <h1>Sign in</h1>
-        <p className="muted">Bud Balance — magic link only.</p>
+        <p className="muted">Bud Balance</p>
         <form onSubmit={onSubmit} className="login-form">
           <label className="field" htmlFor="email">
             Email

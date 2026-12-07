@@ -14,6 +14,33 @@ export function Modal({
   testId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+
+  // keep the sheet above the on-screen keyboard: follow the visual viewport
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = backdrop.current;
+    if (!vv || !el) return;
+    const fit = () => {
+      el.style.top = `${vv.offsetTop}px`;
+      el.style.height = `${vv.height}px`;
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) {
+        window.setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 280);
+      }
+    };
+    el.addEventListener('focusin', onFocus);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+      el.removeEventListener('focusin', onFocus);
+    };
+  }, []);
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -35,7 +62,7 @@ export function Modal({
   }, [onClose]);
 
   return createPortal(
-    <div className="sheet-backdrop" role="presentation" onClick={onClose}>
+    <div ref={backdrop} className="sheet-backdrop" role="presentation" onClick={onClose}>
       <div
         ref={ref}
         className="sheet hb"

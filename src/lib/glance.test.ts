@@ -175,3 +175,14 @@ describe('formatRand', () => {
     expect(formatRand(-8472, { whole: true })).toBe('−R85');
   });
 });
+
+describe('strainLook', () => {
+  it('is stable per strain and varies across strains', async () => {
+    const { strainLook } = await import('./foil');
+    expect(strainLook('Mimosa', 3)).toEqual(strainLook(' mimosa ', 3));
+    const names = ['Green Gelato', 'Northern Lights', 'Durban Poison', 'Mimosa', 'Wedding Cake'];
+    const looks = names.map((n, i) => strainLook(n, i));
+    // neighbouring cards never share a pattern
+    for (let i = 1; i < looks.length; i++) expect(looks[i]!.pattern).not.toBe(looks[i - 1]!.pattern);
+  });
+});

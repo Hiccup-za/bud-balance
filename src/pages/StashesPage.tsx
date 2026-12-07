@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AddStashSheet } from '../components/AddStashSheet';
 import { HoloLayers } from '../components/Holo';
 import { useHolo } from '../hooks/useHolo';
@@ -7,7 +7,8 @@ import { StashForm } from '../components/StashForm';
 import { useToast } from '../components/Toast';
 import { centsToRand } from '../lib/deriveStash';
 import { formatDate, formatDateTime, formatRand } from '../lib/format';
-import { estimateSessionsLeft, formatLeftRange, rankStrains, strainHue, type StrainRank } from '../lib/glance';
+import { strainLook, strainVars } from '../lib/foil';
+import { estimateSessionsLeft, formatLeftRange, rankStrains, type StrainRank } from '../lib/glance';
 import { sessionsForStash } from '../lib/stashStats';
 import type { Session, Stash } from '../lib/types';
 import { useData } from '../store/DataContext';
@@ -83,6 +84,7 @@ function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number;
   const { stash } = rank;
   const ref = useRef<HTMLButtonElement>(null);
   useHolo(ref, 12);
+  const look = strainLook(stash.name, no - 1);
   const { data } = useData();
   const left = rank.isActive ? estimateSessionsLeft(stash, data.stashes, data.sessions) : null;
   const finished = stash.finishedAt !== null;
@@ -91,7 +93,9 @@ function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number;
       ref={ref}
       type="button"
       className={`strain-card holo tilt rise${finished ? ' finished' : ''}`}
-      style={{ ['--card-hue' as string]: `${strainHue(stash.name)}deg`, ['--d' as string]: index + 1 }}
+      data-pattern={look.pattern}
+      data-tone={look.tone}
+      style={{ ...(strainVars(stash.name, no - 1) as CSSProperties), ['--d' as string]: index + 1 }}
       onClick={onOpen}
       data-testid="stash-row"
     >

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
+import { setSoundOn, soundOn } from '../lib/feedback';
 import { readHue, saveHue } from '../lib/hue';
 import { useData } from '../store/DataContext';
 
@@ -11,6 +12,7 @@ export function SettingsPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [hue, setHue] = useState(() => readHue());
   const [armed, setArmed] = useState(false);
+  const [sound, setSound] = useState(() => soundOn());
 
   async function downloadJson() {
     const json = await exportJson();
@@ -65,6 +67,22 @@ export function SettingsPage() {
               saveHue(v);
             }}
             data-testid="hue-range"
+          />
+        </label>
+      </section>
+
+      <section className="tile hb" style={{ gap: 12 }}>
+        <span className="px tile-label">Logging</span>
+        <label className="toggle">
+          <span>Sounds when you log</span>
+          <input
+            type="checkbox"
+            checked={sound}
+            onChange={(e) => {
+              setSound(e.target.checked);
+              setSoundOn(e.target.checked);
+            }}
+            data-testid="sound-toggle"
           />
         </label>
       </section>

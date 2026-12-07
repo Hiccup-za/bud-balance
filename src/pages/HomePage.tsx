@@ -4,11 +4,12 @@ import { WaveCard } from '../components/dither/WaveCard';
 import { useWaveSequence } from '../components/dither/useWaveProgress';
 import { AmbientDither } from '../components/dither/AmbientDither';
 import { Modal } from '../components/Modal';
-import { PixelAmount, PixelLabel } from '../components/PixelDisplay';
+import { HeroAmount, PixelLabel, SansLabel } from '../components/PixelDisplay';
 import { computeSpendProjection } from '../lib/projection';
 import {
   spendForCurrentMonthCents,
   spendForCurrentWeekCents,
+  spendForPreviousMonthCents,
 } from '../lib/spend';
 import { sessionsForStash, stashCostPerSessionCents } from '../lib/stashStats';
 import { formatDate, formatGrams, formatZarFromCents } from '../lib/format';
@@ -25,6 +26,7 @@ export function HomePage() {
     cps: number | null;
   } | null>(null);
   const [showProjectionDetail, setShowProjectionDetail] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const wave = useWaveSequence();
 
@@ -32,6 +34,8 @@ export function HomePage() {
   const active = data.stashes.find((s) => s.id === data.activeStashId) ?? null;
   const weekSpend = spendForCurrentWeekCents(data.stashes, now);
   const monthSpend = spendForCurrentMonthCents(data.stashes, now);
+  const prevMonthSpend = spendForPreviousMonthCents(data.stashes, now);
+  const monthDelta = monthSpend - prevMonthSpend;
   const projection = computeSpendProjection({
     stashes: data.stashes,
     sessions: data.sessions,
@@ -44,6 +48,13 @@ export function HomePage() {
   const activeCps = active
     ? stashCostPerSessionCents(active, activeSessions)
     : null;
+
+  const monthLabel = useMemo(() => {
+    return new Intl.DateTimeFormat('en-ZA', {
+      timeZone: 'Africa/Johannesburg',
+      month: 'long',
+    }).format(now);
+  }, [now]);
 
   async function runLogSession(after?: () => void) {
     if (!active) return;
@@ -70,20 +81,27 @@ export function HomePage() {
     wave.startOut();
   }
 
-  return (
-    <div className="page" data-testid="page-home">
-      <header className="page-header">
-        <PixelLabel>Home</PixelLabel>
-      </header>
+  const deltaClass =
+    monthDelta > 0 ? 'up' : monthDelta < 0 ? 'down' : 'flat';
+  const deltaArrow = monthDelta > 0 ? '↑' : monthDelta < 0 ? '↓' : '→';
 
+  return (
+    <div className="page page--flush" data-testid="page-home">
       <section className="bb-hero" data-testid="home-hero">
         <AmbientDither />
         <div className="bb-hero-inner">
-          <p className="bb-sans-label">Total this month</p>
-          <PixelAmount cents={monthSpend} testId="spend-month-hero" />
-          <p className="muted bb-hero-sub">
-            This week <span data-testid="spend-week">{formatZarFromCents(weekSpend)}</span>
-          </p>
+          <SansLabel>{`${monthLabel} spend`}</SansLabel>
+          <HeroAmount cents={monthSpend} testId="spend-month-hero" />
+          <div className="bb-hero-meta">
+            <p className="muted">
+              This week{' '}
+              <span data-testid="spend-week">{formatZarFromCents(weekSpend)}</span>
+            </p>
+            <span className={`bb-delta ${deltaClass}`} data-testid="spend-month-delta">
+              {deltaArrow}{' '}
+              {formatZarFromCents(Math.abs(monthDelta))} vs last month
+            </span>
+          </div>
         </div>
       </section>
 
@@ -95,6 +113,7 @@ export function HomePage() {
           scale={wave.scale}
           dissolve={wave.dissolve}
           testId="active-stash-card"
+          className="bb-card bb-card-wave stash-module"
           overlay={
             <div className="session-confirm-body">
               <PixelLabel>Session logged</PixelLabel>
@@ -116,7 +135,7 @@ export function HomePage() {
               </dl>
               <button
                 type="button"
-                className="btn primary large"
+                className="btn primary"
                 data-testid="session-done-btn"
                 onClick={() => wave.startIn()}
               >
@@ -125,9 +144,51 @@ export function HomePage() {
             </div>
           }
         >
-          <PixelLabel>Active stash</PixelLabel>
-          <p className="stash-name">{active.name}</p>
-          <dl className="stat-grid">
+          <div className="stash-module-head">
+            <div>
+              <SansLabel>Active stash</SansLabel>
+              <p className="stash-name">{active.name}</p>
+            </div>
+            <div className="stash-menu">
+              <button
+                type="button"
+                className="btn icon-only"
+                aria-label="More stash actions"
+                aria-expanded={menuOpen}
+                data-testid="stash-more-btn"
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                ⋯
+              </button>
+              {menuOpen ? (
+                <div className="stash-menu__panel">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setSessionModal(true);
+                    }}
+                    disabled={wave.phase !== 'idle'}
+                  >
+                    Time / note
+                  </button>
+                  {active.finishedAt === null ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        finishStash(active.id);
+                      }}
+                      data-testid="finish-stash-btn"
+                    >
+                      Mark finished
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <dl className="stash-mini-grid">
             <div>
               <dt>Amount</dt>
               <dd>{formatGrams(active.grams)}</dd>
@@ -141,48 +202,43 @@ export function HomePage() {
               <dd data-testid="active-session-count">{activeSessions}</dd>
             </div>
             <div>
-              <dt>Cost / session</dt>
+              <dt>Cost / sess</dt>
               <dd data-testid="active-cps">
                 {activeCps !== null ? formatZarFromCents(activeCps) : '—'}
               </dd>
             </div>
           </dl>
-          <p className="muted">Bought {formatDate(active.purchasedAt)}</p>
-          <button
-            type="button"
-            className="btn primary large"
-            onClick={quickLog}
-            data-testid="log-session-btn"
-            data-wave-origin=""
-            disabled={wave.phase !== 'idle'}
-          >
-            Log session
-          </button>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => setSessionModal(true)}
-            disabled={wave.phase !== 'idle'}
-          >
-            Time / note
-          </button>
-          {active.finishedAt === null ? (
+          <p className="muted stash-foot">Bought {formatDate(active.purchasedAt)}</p>
+          <div className="stash-actions">
             <button
               type="button"
-              className="btn ghost"
-              onClick={() => finishStash(active.id)}
-              data-testid="finish-stash-btn"
+              className="btn primary"
+              onClick={quickLog}
+              data-testid="log-session-btn"
+              data-wave-origin=""
+              disabled={wave.phase !== 'idle'}
             >
-              Mark finished
+              Log session
             </button>
-          ) : null}
+          </div>
         </WaveCard>
       ) : (
-        <section className="bb-card" data-testid="active-stash-card">
-          <p className="muted">No active stash.</p>
+        <section className="empty-state" data-testid="active-stash-card">
+          <div className="empty-state__icon" aria-hidden>
+            <svg width="48" height="48" viewBox="0 0 16 16">
+              <path
+                d="M4 6 H12 V8 H4 Z M4 10 H9 V12 H4 Z"
+                fill="var(--bb-accent)"
+                shapeRendering="crispEdges"
+              />
+            </svg>
+          </div>
+          <h2>No active stash</h2>
+          <p>Add a purchase to track sessions and cost per gram.</p>
           <button
             type="button"
             className="btn primary"
+            style={{ width: 'auto', margin: '0 auto' }}
             onClick={() => navigate('/stashes')}
           >
             Add a stash
@@ -190,46 +246,24 @@ export function HomePage() {
         </section>
       )}
 
-      <section className="bb-card" data-testid="spend-summary">
-        <PixelLabel>Spend</PixelLabel>
-        <dl className="stat-grid">
-          <div>
-            <dt>This week</dt>
-            <dd className="bb-pixel-num" data-testid="spend-week-card">
-              {formatZarFromCents(weekSpend)}
-            </dd>
-          </div>
-          <div>
-            <dt>This month</dt>
-            <dd className="bb-pixel-num" data-testid="spend-month">
-              {formatZarFromCents(monthSpend)}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="bb-card" data-testid="projection-card">
+      <section className="bb-card insight-panel" data-testid="projection-card">
         <PixelLabel>Projected spend</PixelLabel>
         {projection.ok ? (
           <>
             <dl className="stat-grid">
               <div>
                 <dt>Week</dt>
-                <dd className="bb-pixel-num" data-testid="proj-week">
-                  {formatZarFromCents(projection.periods.weeklyCents)}
-                </dd>
+                <dd data-testid="proj-week">{formatZarFromCents(projection.periods.weeklyCents)}</dd>
               </div>
               <div>
                 <dt>Month</dt>
-                <dd className="bb-pixel-num" data-testid="proj-month">
+                <dd data-testid="proj-month">
                   {formatZarFromCents(projection.periods.monthlyCents)}
                 </dd>
               </div>
               <div>
                 <dt>Year</dt>
-                <dd className="bb-pixel-num" data-testid="proj-year">
-                  {formatZarFromCents(projection.periods.yearlyCents)}
-                </dd>
+                <dd data-testid="proj-year">{formatZarFromCents(projection.periods.yearlyCents)}</dd>
               </div>
             </dl>
             <p className="projection-summary" data-testid="projection-explanation">
@@ -271,7 +305,7 @@ export function HomePage() {
             <span>Note</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
-          <button type="button" className="btn primary large" onClick={detailedLog}>
+          <button type="button" className="btn primary" onClick={detailedLog}>
             Save session
           </button>
         </Modal>

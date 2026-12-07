@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PixelSpendChart } from '../components/PixelSpendChart';
-import { PixelLabel } from '../components/PixelDisplay';
-import { formatDateTime, formatZarFromCents } from '../lib/format';
+import { SansLabel } from '../components/PixelDisplay';
+import { formatDate, formatDateTime, formatZarFromCents } from '../lib/format';
 import { spendBucketsByMonth, spendBucketsByWeek } from '../lib/spend';
 import { useData } from '../store/DataContext';
 
@@ -44,39 +44,68 @@ export function HistoryPage() {
     return items.sort((a, b) => b.at.localeCompare(a.at));
   }, [data]);
 
+  const grouped = useMemo(() => groupTimelineByDay(timeline), [timeline]);
+
   return (
-    <div className="page" data-testid="page-history">
+    <div className="page page--flush" data-testid="page-history">
       <header className="page-header">
-        <PixelLabel>History</PixelLabel>
+        <h1 className="page-title">History</h1>
       </header>
 
-      <section className="bb-card">
-        <div className="row spread">
-          <PixelLabel>Spend chart</PixelLabel>
+      <section className="history-hero" data-testid="history-chart-hero">
+        <div className="row spread" style={{ padding: '0 4px' }}>
+          <SansLabel>Spend</SansLabel>
           <ChartModeToggle chartMode={chartMode} setChartMode={setChartMode} />
         </div>
         <PixelSpendChart buckets={chartBuckets} />
       </section>
 
-      <section className="bb-card">
-        <PixelLabel>Timeline</PixelLabel>
-        <ul className="timeline" data-testid="history-timeline">
-          {timeline.map((item) => (
-            <li key={`${item.kind}-${item.id}`}>
-              <span className="timeline-kind">
-                {item.kind === 'purchase' ? 'Purchase' : 'Session'}
-              </span>
-              <span className="timeline-title">
-                {item.kind === 'purchase' ? item.label : item.stashName}
-              </span>
-              <span className="timeline-meta">{formatDateTime(item.at)}</span>
-              {item.kind === 'purchase' ? (
-                <span className="timeline-amount">{formatZarFromCents(item.cents)}</span>
-              ) : null}
-            </li>
+      {timeline.length === 0 ? (
+        <section className="empty-state">
+          <div className="empty-state__icon" aria-hidden>
+            <svg width="48" height="48" viewBox="0 0 16 16">
+              <path
+                d="M5 5 V9 H9 M5 14 H11 M5 17 H8"
+                fill="none"
+                stroke="var(--bb-accent)"
+                strokeWidth="2"
+                shapeRendering="crispEdges"
+              />
+            </svg>
+          </div>
+          <h2>No history yet</h2>
+          <p>Purchases and sessions show up here as you log them.</p>
+        </section>
+      ) : (
+        <section className="bb-group" data-testid="history-timeline">
+          <h2 className="bb-group-title">Timeline</h2>
+          {grouped.map(([day, items]) => (
+            <div key={day}>
+              <div className="timeline-day-header" data-testid="timeline-day">
+                {day}
+              </div>
+              {items.map((item) => (
+                <div key={`${item.kind}-${item.id}`} className="timeline-row">
+                  <div className="timeline-row-main">
+                    <span className="timeline-row-kind">
+                      {item.kind === 'purchase' ? 'Purchase' : 'Session'}
+                    </span>
+                    <span className="timeline-row-title">
+                      {item.kind === 'purchase' ? item.label : item.stashName}
+                    </span>
+                    <span className="timeline-row-time">{formatDateTime(item.at)}</span>
+                  </div>
+                  {item.kind === 'purchase' ? (
+                    <span className="timeline-row-amount">
+                      {formatZarFromCents(item.cents)}
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           ))}
-        </ul>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
@@ -106,4 +135,15 @@ function ChartModeToggle({
       </button>
     </div>
   );
+}
+
+function groupTimelineByDay(items: TimelineItem[]): [string, TimelineItem[]][] {
+  const map = new Map<string, TimelineItem[]>();
+  for (const item of items) {
+    const day = formatDate(item.at);
+    const list = map.get(day) ?? [];
+    list.push(item);
+    map.set(day, list);
+  }
+  return [...map.entries()];
 }

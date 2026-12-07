@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DitherWaveCanvas } from '../components/dither/DitherWaveCanvas';
 import { useWaveSequence } from '../components/dither/useWaveProgress';
-import { PixelLabel } from '../components/PixelDisplay';
 import { Modal } from '../components/Modal';
 import { StashForm } from '../components/StashForm';
 import { useToast } from '../components/Toast';
@@ -65,11 +64,12 @@ export function StashesPage() {
 
   return (
     <div className="page" data-testid="page-stashes">
-      <header className="page-header row">
-        <PixelLabel>Stashes</PixelLabel>
+      <header className="page-header row spread">
+        <h1 className="page-title">Stashes</h1>
         <button
           type="button"
           className="btn primary"
+          style={{ width: 'auto', minHeight: '40px', marginTop: 0 }}
           onClick={() => setAdding(true)}
           data-testid="add-stash-btn"
         >
@@ -77,7 +77,31 @@ export function StashesPage() {
         </button>
       </header>
 
-      <ul className="list">
+      {sorted.length === 0 ? (
+        <section className="empty-state">
+          <div className="empty-state__icon" aria-hidden>
+            <svg width="48" height="48" viewBox="0 0 16 16">
+              <path
+                d="M4 6 H12 V8 H4 Z M4 10 H12 V12 H4 Z M4 14 H9 V16 H4 Z"
+                fill="var(--bb-accent)"
+                shapeRendering="crispEdges"
+              />
+            </svg>
+          </div>
+          <h2>No stashes</h2>
+          <p>Record a purchase to start tracking sessions and spend.</p>
+          <button
+            type="button"
+            className="btn primary"
+            style={{ width: 'auto', margin: '0 auto' }}
+            onClick={() => setAdding(true)}
+          >
+            Add stash
+          </button>
+        </section>
+      ) : null}
+
+      <ul className="bb-group list" style={{ padding: 0, listStyle: 'none' }}>
         {sorted.map((stash) => {
           const sessions = sessionsForStash(data.sessions, stash.id);
           const cps = stashCostPerSessionCents(stash, sessions.length);
@@ -86,10 +110,10 @@ export function StashesPage() {
           const open = expanded === stash.id;
 
           return (
-            <li key={stash.id} className="bb-card list-item" data-testid="stash-row">
+            <li key={stash.id} className="list-item" data-testid="stash-row">
               <button
                 type="button"
-                className="list-item-head"
+                className={`stash-list-row ${isActive ? 'active' : ''}`}
                 onClick={() => setExpanded(open ? null : stash.id)}
               >
                 <div>

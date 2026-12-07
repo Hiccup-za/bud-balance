@@ -56,7 +56,7 @@ test.describe('UI fixes', () => {
   test('dates omit leading zero on day', async ({ page }) => {
     await page.getByRole('link', { name: 'History' }).click();
     const timeline = page.getByTestId('history-timeline');
-    const firstMeta = timeline.locator('.timeline-meta').first();
+    const firstMeta = timeline.locator('.timeline-row-time').first();
     const text = await firstMeta.textContent();
     expect(text).toMatch(/^\d{1,2} [A-Za-z]{3} \d{4}, \d{2}:\d{2}$/);
     expect(text).not.toMatch(/^0\d /);

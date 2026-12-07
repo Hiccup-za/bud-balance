@@ -72,6 +72,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     (async () => {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
+        if (params.get('seed') === 'empty') {
+          await saveData(emptyData());
+          setData(emptyData());
+          setLoading(false);
+          return;
+        }
         if (params.get('seed') === '1' || sessionStorage.getItem(SEED_STORAGE_KEY)) {
           sessionStorage.setItem(SEED_STORAGE_KEY, '1');
           const seeded = seedSampleData();

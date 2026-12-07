@@ -20,9 +20,32 @@ test.describe('Dither wave log session', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByTestId('log-session-btn').click();
     const cardWave = page.getByTestId('active-stash-card').getByTestId('dither-wave-canvas');
+    const beforeLayout = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="active-stash-card"]') as HTMLElement | null;
+      const main = document.querySelector('.main') as HTMLElement | null;
+      return {
+        w: card?.offsetWidth ?? 0,
+        h: card?.offsetHeight ?? 0,
+        scrollH: main?.scrollHeight ?? 0,
+      };
+    });
+
     await expect(cardWave).toBeVisible({ timeout: 3000 });
 
     await page.waitForTimeout(500);
+
+    const duringLayout = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="active-stash-card"]') as HTMLElement | null;
+      const main = document.querySelector('.main') as HTMLElement | null;
+      return {
+        w: card?.offsetWidth ?? 0,
+        h: card?.offsetHeight ?? 0,
+        scrollH: main?.scrollHeight ?? 0,
+      };
+    });
+    expect(Math.abs(beforeLayout.w - duringLayout.w)).toBeLessThan(2);
+    expect(Math.abs(beforeLayout.h - duringLayout.h)).toBeLessThan(2);
+    expect(beforeLayout.scrollH).toBe(duringLayout.scrollH);
     const overlay = await page.evaluate(() => {
       const card = document.querySelector('[data-testid="active-stash-card"]');
       const canvas = card?.querySelector('[data-testid="dither-wave-canvas"]');

@@ -10,7 +10,9 @@ type Bucket = { label: string; cents: number };
 
 export function PixelSpendChart({ buckets }: { buckets: Bucket[] }) {
   const max = chartMaxCents(buckets.map((b) => b.cents));
-  const [active, setActive] = useState<number | null>(null);
+  const [active, setActive] = useState<number | null>(() =>
+    buckets.length > 0 ? buckets.length - 1 : null,
+  );
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const columns = useMemo(

@@ -3,23 +3,38 @@ import { formatZarFromCents } from '../lib/format';
 export function PixelAmount({
   cents,
   testId,
+  className = 'bb-pixel-num',
 }: {
   cents: number;
   testId?: string;
+  className?: string;
 }) {
   return (
-    <span className="bb-pixel-num" data-testid={testId}>
+    <span className={className} data-testid={testId}>
       {formatZarFromCents(cents)}
     </span>
   );
 }
 
-/** Section / page titles — Silkscreen at readable size. */
+export function HeroAmount({
+  cents,
+  testId,
+}: {
+  cents: number;
+  testId?: string;
+}) {
+  return (
+    <p className="bb-hero-amount" data-testid={testId}>
+      {formatZarFromCents(cents)}
+    </p>
+  );
+}
+
+/** Silkscreen at 12px minimum — section tags only. */
 export function PixelLabel({ children }: { children: string }) {
   return <span className="bb-pixel-label">{children}</span>;
 }
 
-/** Small caps metadata — system sans, not micro Silkscreen. */
 export function SansLabel({ children }: { children: string }) {
   return <span className="bb-sans-label">{children}</span>;
 }

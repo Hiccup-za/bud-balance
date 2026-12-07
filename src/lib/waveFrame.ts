@@ -1,7 +1,7 @@
 import { bayerThreshold, type Rgb } from './bayer';
 
 export const WAVE_PIXEL = 3;
-export const BAND_PX = 32;
+export const BAND_PX = 56;
 export const GATHER_MS = 150;
 export const SWELL_MS = 1300;
 export const WAVE_OUT_MS = GATHER_MS + SWELL_MS;
@@ -40,12 +40,31 @@ export function maxWaveReach(rect: WaveRect, cardW: number, cardH: number): numb
   return m + 24;
 }
 
-/** Band colour: outside (amber) → mid (white) → inside (green). */
+const WAVE_SPECTRUM: Rgb[] = [
+  [255, 178, 92],
+  [255, 200, 24],
+  [255, 176, 124],
+  [234, 102, 160],
+  [178, 44, 228],
+  [156, 160, 255],
+  [126, 194, 255],
+  [128, 216, 238],
+  [92, 184, 127],
+];
+
+/** Band colour along the swell front (amber → rainbow → green). */
 export function bandColorAt(depth: number, bandPx: number): Rgb {
   const t = Math.max(0, Math.min(1, depth / bandPx));
-  if (t < 0.34) return WAVE_AMBER;
-  if (t < 0.67) return WAVE_WHITE;
-  return WAVE_GREEN;
+  const pos = t * (WAVE_SPECTRUM.length - 1);
+  const i = Math.floor(pos);
+  const f = pos - i;
+  const a = WAVE_SPECTRUM[i] ?? WAVE_SPECTRUM[0]!;
+  const b = WAVE_SPECTRUM[Math.min(i + 1, WAVE_SPECTRUM.length - 1)]!;
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * f),
+    Math.round(a[1] + (b[1] - a[1]) * f),
+    Math.round(a[2] + (b[2] - a[2]) * f),
+  ];
 }
 
 export type GatherHop = { fromX: number; fromY: number };
@@ -118,12 +137,13 @@ export function sampleSwellPixel(
 
   const behind = -delta;
   const dither = bayerThreshold(Math.floor(px / WAVE_PIXEL), Math.floor(py / WAVE_PIXEL));
-  const wash = Math.min(1, behind / 48 + dissolve * 0.6);
-  if (dither > 0.35 + wash * 0.5) {
-    return { rgb: WAVE_GREEN, alpha: 0.25 + wash * 0.45 };
+  const wash = Math.min(1, behind / 40 + dissolve * 0.65);
+  const hue = bandColorAt(behind * 0.6, BAND_PX * 0.85);
+  if (dither > 0.28 + wash * 0.48) {
+    return { rgb: hue, alpha: 0.3 + wash * 0.5 };
   }
-  if (wash > 0.55 && dither > 0.2) {
-    return { rgb: WAVE_WHITE, alpha: 0.35 * wash };
+  if (wash > 0.45 && dither > 0.18) {
+    return { rgb: WAVE_WHITE, alpha: 0.28 * wash };
   }
   return null;
 }
@@ -140,21 +160,22 @@ export function sampleAmbientField(
   cols: number,
   rows: number,
   timeSec: number,
-  cycleSec = 10,
+  cycleSec = 12,
 ): FramePixel | null {
   const px = (gx + 0.5) / cols;
   const py = (gy + 0.5) / rows;
   const phase = (timeSec % cycleSec) / cycleSec;
-  const front = phase * 1.5 - 0.15;
-  const d = px * 0.85 + py * 0.55 - front;
-  if (d < 0 || d > 0.18) {
-    if (bayerThreshold(gx, gy) > 0.94) return { rgb: [40, 48, 44], alpha: 0.06 };
+  const front = phase * 1.35 - 0.12;
+  const d = px * 0.82 + py * 0.48 - front;
+  if (d < 0 || d > 0.22) {
+    if (bayerThreshold(gx, gy) > 0.96) return { rgb: [36, 42, 40], alpha: 0.05 };
     return null;
   }
-  const strength = 1 - d / 0.18;
+  const strength = 1 - d / 0.22;
   const thr = bayerThreshold(gx, gy);
-  const rgb = thr < 0.4 ? WAVE_AMBER : thr < 0.72 ? WAVE_WHITE : WAVE_GREEN;
-  const alpha = 0.15 + strength * 0.22;
-  if (thr > 0.15 + strength * 0.55) return null;
+  const bandT = (px + py * 0.35 + phase * 0.2) % 1;
+  const rgb = bandColorAt(bandT * BAND_PX * 0.7, BAND_PX);
+  const alpha = 0.14 + strength * 0.3;
+  if (thr > 0.12 + strength * 0.52) return null;
   return { rgb, alpha };
 }

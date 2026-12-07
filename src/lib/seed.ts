@@ -39,6 +39,15 @@ export function seedSampleData(): AppData {
       purchasedAt: '2026-11-12T10:00:00.000Z',
       finishedAt: null,
     },
+    {
+      id: 'stash-skunk',
+      name: 'Skunk #1',
+      grams: 3.5,
+      priceCents: 24500,
+      costPerGramCents: 7000,
+      purchasedAt: '2026-12-01T09:30:00.000Z',
+      finishedAt: null,
+    },
   ];
 
   const sessions: AppData['sessions'] = [];

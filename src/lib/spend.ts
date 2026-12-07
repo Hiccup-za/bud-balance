@@ -36,6 +36,12 @@ export function spendForCurrentMonthCents(stashes: Stash[], now: Date): number {
   return purchaseSpendInRangeCents(stashes, start, end);
 }
 
+export function spendForPreviousMonthCents(stashes: Stash[], now: Date): number {
+  const end = startOfZonedMonth(now);
+  const start = addZonedMonths(end, -1);
+  return purchaseSpendInRangeCents(stashes, start, end);
+}
+
 export function spendForCurrentYearCents(stashes: Stash[], now: Date): number {
   const start = startOfZonedYear(now);
   const end = addZonedMonths(start, 12);

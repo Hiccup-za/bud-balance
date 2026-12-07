@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { TabIcon } from './TabIcon';
 
 const links = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/stashes', label: 'Stashes' },
-  { to: '/history', label: 'History' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/', label: 'Home', icon: 'home' as const, end: true },
+  { to: '/stashes', label: 'Stashes', icon: 'stashes' as const },
+  { to: '/history', label: 'History', icon: 'history' as const },
+  { to: '/settings', label: 'Settings', icon: 'settings' as const },
 ] as const;
 
 export function Layout() {
@@ -21,7 +22,8 @@ export function Layout() {
             end={'end' in l ? l.end : undefined}
             className={({ isActive }) => (isActive ? 'tab active' : 'tab')}
           >
-            {l.label}
+            <TabIcon name={l.icon} />
+            <span>{l.label}</span>
           </NavLink>
         ))}
       </nav>

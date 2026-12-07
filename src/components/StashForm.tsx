@@ -93,24 +93,30 @@ export function StashForm({
         />
       </label>
       <label className="field">
-        <span>Price (R)</span>
-        <input
-          inputMode="decimal"
-          value={priceRand}
-          onChange={(e) => setPriceRand(e.target.value)}
-          placeholder="Optional if two others set"
-          data-testid="stash-price"
-        />
+        <span>Price</span>
+        <div className="input-zar">
+          <span className="input-zar__prefix">R</span>
+          <input
+            inputMode="decimal"
+            value={priceRand}
+            onChange={(e) => setPriceRand(e.target.value)}
+            placeholder="Optional if two others set"
+            data-testid="stash-price"
+          />
+        </div>
       </label>
       <label className="field">
-        <span>Cost per gram (R)</span>
-        <input
-          inputMode="decimal"
-          value={costPerGramRand}
-          onChange={(e) => setCostPerGramRand(e.target.value)}
-          placeholder="Optional if two others set"
-          data-testid="stash-cpg"
-        />
+        <span>Cost per gram</span>
+        <div className="input-zar">
+          <span className="input-zar__prefix">R</span>
+          <input
+            inputMode="decimal"
+            value={costPerGramRand}
+            onChange={(e) => setCostPerGramRand(e.target.value)}
+            placeholder="Optional if two others set"
+            data-testid="stash-cpg"
+          />
+        </div>
       </label>
       {preview.ok ? (
         <p className="hint" data-testid="stash-derived-cpg">

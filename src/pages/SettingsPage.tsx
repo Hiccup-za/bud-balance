@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { PixelLabel } from '../components/PixelDisplay';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
 import { useData } from '../store/DataContext';
@@ -49,16 +48,16 @@ export function SettingsPage() {
   return (
     <div className="page" data-testid="page-settings">
       <header className="page-header">
-        <PixelLabel>Settings</PixelLabel>
+        <h1 className="page-title">Settings</h1>
       </header>
 
-      <section className="bb-card">
-        <PixelLabel>Backup</PixelLabel>
-        <p className="muted">
+      <section className="bb-group">
+        <h2 className="bb-group-title">Backup</h2>
+        <p className="muted" style={{ marginTop: '12px' }}>
           Data stays on this device in IndexedDB. Export before clearing browser data or
           switching phones.
         </p>
-        <div className="stack">
+        <div className="stack" style={{ margin: '16px' }}>
           <button type="button" className="btn primary" onClick={downloadJson}>
             Export JSON
           </button>
@@ -84,15 +83,25 @@ export function SettingsPage() {
             }}
           />
         </div>
-        {importError ? <p className="form-error">{importError}</p> : null}
-        {message ? <p className="hint">{message}</p> : null}
+        {importError ? (
+          <p className="form-error" style={{ margin: '0 16px 16px' }}>
+            {importError}
+          </p>
+        ) : null}
+        {message ? (
+          <p className="hint" style={{ margin: '0 16px 16px' }}>
+            {message}
+          </p>
+        ) : null}
       </section>
 
-      <section className="bb-card danger-zone">
-        <PixelLabel>Danger zone</PixelLabel>
-        <button type="button" className="btn danger" onClick={onWipe} data-testid="wipe-btn">
-          Wipe all data
-        </button>
+      <section className="bb-group danger-zone" style={{ marginTop: '24px' }}>
+        <h2 className="bb-group-title">Danger zone</h2>
+        <div style={{ padding: '16px' }}>
+          <button type="button" className="btn danger" onClick={onWipe} data-testid="wipe-btn">
+            Wipe all data
+          </button>
+        </div>
       </section>
 
       <p className="muted footnote">Times use Africa/Johannesburg. Money in ZAR.</p>

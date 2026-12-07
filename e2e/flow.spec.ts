@@ -46,6 +46,7 @@ test.describe('Bud Balance flow', () => {
     await expect(page.getByTestId('active-session-count')).toHaveText('3');
     await expect(page.getByTestId('active-cps')).toContainText('100');
 
+    await page.getByTestId('stash-more-btn').click();
     await page.getByTestId('finish-stash-btn').click();
 
     await page.getByRole('link', { name: 'Stashes' }).click();
@@ -71,7 +72,7 @@ test.describe('Bud Balance flow', () => {
     expect(monthSpend).toBe(50000);
 
     await expect(page.getByTestId('spend-week')).toHaveText(formatZar(weekSpend));
-    await expect(page.getByTestId('spend-month')).toHaveText(formatZar(monthSpend));
+    await expect(page.getByTestId('spend-month-hero')).toHaveText(formatZar(monthSpend));
 
     expect(projection.ok).toBe(true);
     if (projection.ok) {

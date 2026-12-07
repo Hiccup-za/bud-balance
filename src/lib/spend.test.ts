@@ -10,7 +10,7 @@ describe('spendBucketsByWeek', () => {
     const buckets = spendBucketsByWeek([], 8, NOW);
     const last = buckets[buckets.length - 1]!;
     expect(last.start.getTime()).toBe(startOfZonedWeek(NOW).getTime());
-    expect(last.label).toMatch(/1 Dec/);
+    expect(last.label).toMatch(/30 Nov/);
   });
 });
 

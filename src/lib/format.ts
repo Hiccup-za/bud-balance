@@ -1,4 +1,4 @@
-import { addZonedDays, TZ, zonedParts } from './timezone';
+import { TZ, zonedParts } from './timezone';
 
 const money = new Intl.NumberFormat('en-ZA', {
   style: 'currency',
@@ -60,19 +60,8 @@ export function formatDateTime(iso: string): string {
   return `${day} ${monthShort(d)} ${year}, ${timeHm(d)}`;
 }
 
-/**
- * Week chart label from week start (Monday). If the week crosses into a later month,
- * prefer the first day in that month (e.g. week 30 Nov–6 Dec → `1 Dec`).
- */
-export function formatChartWeekLabel(weekStart: Date, now: Date = weekStart): string {
-  const { month: nowMonth, year: nowYear } = zonedParts(now);
-  for (let offset = 0; offset < 7; offset++) {
-    const day = addZonedDays(weekStart, offset);
-    const p = zonedParts(day);
-    if (p.month === nowMonth && p.year === nowYear) {
-      return `${p.day} ${monthShort(day)}`;
-    }
-  }
+/** Week chart label: Monday that starts the week (`30 Nov`). */
+export function formatChartWeekLabel(weekStart: Date): string {
   const { day } = zonedParts(weekStart);
   return `${day} ${monthShort(weekStart)}`;
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { SpendChart } from '../components/SpendChart';
+import { PixelSpendChart } from '../components/PixelSpendChart';
+import { PixelLabel } from '../components/PixelDisplay';
 import { formatDateTime, formatZarFromCents } from '../lib/format';
 import { spendBucketsByMonth, spendBucketsByWeek } from '../lib/spend';
 import { useData } from '../store/DataContext';
@@ -46,19 +47,19 @@ export function HistoryPage() {
   return (
     <div className="page" data-testid="page-history">
       <header className="page-header">
-        <h1>History</h1>
+        <PixelLabel>History</PixelLabel>
       </header>
 
-      <section className="card">
+      <section className="bb-card">
         <div className="row spread">
-          <h2 className="card-title">Spend chart</h2>
+          <PixelLabel>Spend chart</PixelLabel>
           <ChartModeToggle chartMode={chartMode} setChartMode={setChartMode} />
         </div>
-        <SpendChart buckets={chartBuckets} />
+        <PixelSpendChart buckets={chartBuckets} />
       </section>
 
-      <section className="card">
-        <h2 className="card-title">Timeline</h2>
+      <section className="bb-card">
+        <PixelLabel>Timeline</PixelLabel>
         <ul className="timeline" data-testid="history-timeline">
           {timeline.map((item) => (
             <li key={`${item.kind}-${item.id}`}>

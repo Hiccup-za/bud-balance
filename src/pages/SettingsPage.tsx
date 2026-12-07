@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PixelLabel } from '../components/PixelDisplay';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
 import { useData } from '../store/DataContext';
@@ -48,11 +49,11 @@ export function SettingsPage() {
   return (
     <div className="page" data-testid="page-settings">
       <header className="page-header">
-        <h1>Settings</h1>
+        <PixelLabel>Settings</PixelLabel>
       </header>
 
-      <section className="card">
-        <h2 className="card-title">Backup</h2>
+      <section className="bb-card">
+        <PixelLabel>Backup</PixelLabel>
         <p className="muted">
           Data stays on this device in IndexedDB. Export before clearing browser data or
           switching phones.
@@ -87,8 +88,8 @@ export function SettingsPage() {
         {message ? <p className="hint">{message}</p> : null}
       </section>
 
-      <section className="card danger-zone">
-        <h2 className="card-title">Danger zone</h2>
+      <section className="bb-card danger-zone">
+        <PixelLabel>Danger zone</PixelLabel>
         <button type="button" className="btn danger" onClick={onWipe} data-testid="wipe-btn">
           Wipe all data
         </button>

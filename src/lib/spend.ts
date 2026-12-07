@@ -53,7 +53,7 @@ export function spendBucketsByWeek(
     const end = addZonedDays(weekStart, 7);
     const cents = purchaseSpendInRangeCents(stashes, weekStart, end);
     buckets.unshift({
-      label: formatChartWeekLabel(weekStart, now),
+      label: formatChartWeekLabel(weekStart),
       cents,
       start: weekStart,
     });

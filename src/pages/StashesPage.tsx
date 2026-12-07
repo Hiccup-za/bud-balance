@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { DitherWaveCanvas } from '../components/dither/DitherWaveCanvas';
+import { useWaveSequence } from '../components/dither/useWaveProgress';
+import { PixelLabel } from '../components/PixelDisplay';
 import { Modal } from '../components/Modal';
 import { StashForm } from '../components/StashForm';
 import { useToast } from '../components/Toast';
@@ -33,6 +36,7 @@ export function StashesPage() {
   const [editSession, setEditSession] = useState<Session | null>(null);
   const [sessionAt, setSessionAt] = useState('');
   const [sessionNote, setSessionNote] = useState('');
+  const saveWave = useWaveSequence();
 
   const sorted = useMemo(
     () => [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
@@ -54,6 +58,7 @@ export function StashesPage() {
       setAdding(false);
       setConfirmFinishPrev(false);
       setPendingAdd(null);
+      saveWave.startLightOut();
     }
     return err;
   }
@@ -61,7 +66,7 @@ export function StashesPage() {
   return (
     <div className="page" data-testid="page-stashes">
       <header className="page-header row">
-        <h1>Stashes</h1>
+        <PixelLabel>Stashes</PixelLabel>
         <button
           type="button"
           className="btn primary"
@@ -81,7 +86,7 @@ export function StashesPage() {
           const open = expanded === stash.id;
 
           return (
-            <li key={stash.id} className="card list-item" data-testid="stash-row">
+            <li key={stash.id} className="bb-card list-item" data-testid="stash-row">
               <button
                 type="button"
                 className="list-item-head"
@@ -285,6 +290,15 @@ export function StashesPage() {
             Save
           </button>
         </Modal>
+      ) : null}
+
+      {saveWave.phase === 'out' ? (
+        <DitherWaveCanvas
+          mode="out"
+          progress={saveWave.progress}
+          intensity={0.42}
+          className="bb-save-wave"
+        />
       ) : null}
 
       {editing ? (

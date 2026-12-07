@@ -13,8 +13,8 @@ test.describe('UI fixes', () => {
     await page.getByRole('link', { name: 'History' }).click();
     await expect(page.getByTestId('spend-chart')).toBeVisible();
 
-    const labels = page.locator('.chart-label');
-    await expect(labels.last()).toContainText('1 Dec');
+    const labels = page.locator('.pixel-chart-label');
+    await expect(labels.last()).toContainText('30 Nov');
 
     const metrics = await page.evaluate(() => {
       const plots = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="chart-plot"]'));

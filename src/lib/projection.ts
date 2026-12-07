@@ -1,4 +1,5 @@
 import type { Session, Stash } from './types';
+import { formatZarFromCents } from './format';
 import { finishedStashCostPerSession } from './stashStats';
 import {
   addZonedDays,
@@ -25,8 +26,11 @@ export type SpendProjection =
       dailyCents: number;
       purchaseDailyCents: number | null;
       sessionDailyCents: number | null;
+      sessionsInWindow: number;
+      costPerSession: number | null;
       periods: ProjectionPeriod;
       explanation: string;
+      detail: string;
     };
 
 export type ProjectionInput = {
@@ -113,46 +117,87 @@ export function computeSpendProjection(input: ProjectionInput): SpendProjection 
     yearlyCents: Math.round(dailyCents * 365.25),
   };
 
+  const purchaseDailyRounded =
+    purchaseSpend > 0 ? Math.round(purchaseDailyCents) : null;
+
   const explanation = buildExplanation({
     trailingDays,
-    purchaseDailyCents: purchaseSpend > 0 ? Math.round(purchaseDailyCents) : null,
+    purchaseDailyCents: purchaseDailyRounded,
+    sessionDailyCents,
+    dailyCents,
+  });
+
+  const detail = buildProjectionDetail({
+    trailingDays,
+    purchaseDailyCents: purchaseDailyRounded,
     sessionDailyCents,
     sessionsInWindow,
     costPerSession,
-    dailyCents,
   });
 
   return {
     ok: true,
     dailyCents,
-    purchaseDailyCents: purchaseSpend > 0 ? Math.round(purchaseDailyCents) : null,
+    purchaseDailyCents: purchaseDailyRounded,
     sessionDailyCents,
+    sessionsInWindow,
+    costPerSession,
     periods,
     explanation,
+    detail,
   };
+}
+
+export function buildProjectionSummary(args: {
+  trailingDays: number;
+  purchaseDailyCents: number | null;
+  sessionDailyCents: number | null;
+  dailyCents: number;
+}): string {
+  const daily = formatZarFromCents(args.dailyCents);
+  if (args.purchaseDailyCents !== null && args.sessionDailyCents !== null) {
+    return `Based on the last ${args.trailingDays} days of purchases and sessions, you are on track for about ${daily} per day.`;
+  }
+  if (args.purchaseDailyCents !== null) {
+    return `Based on purchase spend over the last ${args.trailingDays} days, you are on track for about ${daily} per day.`;
+  }
+  return `Based on your session pace over the last ${args.trailingDays} days, you are on track for about ${daily} per day.`;
+}
+
+export function buildProjectionDetail(args: {
+  trailingDays: number;
+  purchaseDailyCents: number | null;
+  sessionDailyCents: number | null;
+  sessionsInWindow: number;
+  costPerSession: number | null;
+}): string {
+  const lines: string[] = [];
+  if (args.purchaseDailyCents !== null) {
+    lines.push(
+      `Purchase spend in the last ${args.trailingDays} days, spread per day: ${formatZarFromCents(args.purchaseDailyCents)}.`,
+    );
+  }
+  if (args.sessionDailyCents !== null && args.costPerSession !== null) {
+    lines.push(
+      `${args.sessionsInWindow} sessions at ${formatZarFromCents(args.costPerSession)} each, spread per day: ${formatZarFromCents(args.sessionDailyCents)}.`,
+    );
+  }
+  if (lines.length === 2) {
+    return `We take the average of both daily rates, then scale to week, month and year. ${lines.join(' ')}`;
+  }
+  return `We use that daily rate and scale to week, month and year. ${lines[0] ?? ''}`;
 }
 
 function buildExplanation(args: {
   trailingDays: number;
   purchaseDailyCents: number | null;
   sessionDailyCents: number | null;
-  sessionsInWindow: number;
-  costPerSession: number | null;
   dailyCents: number;
 }): string {
-  const chunks: string[] = [];
-  if (args.purchaseDailyCents !== null) {
-    chunks.push(
-      `purchase spend ÷ ${args.trailingDays} days (≈ R ${(args.purchaseDailyCents / 100).toFixed(2)}/day)`,
-    );
-  }
-  if (args.sessionDailyCents !== null && args.costPerSession !== null) {
-    chunks.push(
-      `${args.sessionsInWindow} sessions in ${args.trailingDays} days × R ${(args.costPerSession / 100).toFixed(2)}/session ÷ ${args.trailingDays} days`,
-    );
-  }
-  if (chunks.length === 2) {
-    return `Average of ${chunks[0]} and ${chunks[1]} → about R ${(args.dailyCents / 100).toFixed(2)}/day, scaled to week/month/year.`;
-  }
-  return `${chunks[0] ?? 'Recent pattern'} → about R ${(args.dailyCents / 100).toFixed(2)}/day, scaled to week/month/year.`;
+  return buildProjectionSummary({
+    trailingDays: args.trailingDays,
+    purchaseDailyCents: args.purchaseDailyCents,
+    sessionDailyCents: args.sessionDailyCents,
+    dailyCents: args.dailyCents,
+  });
 }

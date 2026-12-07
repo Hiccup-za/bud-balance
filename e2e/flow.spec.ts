@@ -17,6 +17,7 @@ test.describe('Bud Balance flow', () => {
       indexedDB.deleteDatabase('bud-balance');
     });
     await page.clock.install({ time: NOW });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/?e2e=1');
     await expect(page.getByTestId('app-loading')).toBeHidden({ timeout: 15000 });
   });
@@ -38,6 +39,9 @@ test.describe('Bud Balance flow', () => {
 
     for (let i = 0; i < 3; i++) {
       await page.getByTestId('log-session-btn').click();
+      await expect(page.getByTestId('session-confirm')).toBeVisible({ timeout: 5000 });
+      await page.getByTestId('session-done-btn').click();
+      await expect(page.getByTestId('session-confirm')).toBeHidden({ timeout: 5000 });
     }
     await expect(page.getByTestId('active-session-count')).toHaveText('3');
     await expect(page.getByTestId('active-cps')).toContainText('100');

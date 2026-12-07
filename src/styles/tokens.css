@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+
+  /* Canvas */
+  --bb-canvas: #08090b;
+  --bb-canvas-grid: rgba(255, 255, 255, 0.028);
+
+  /* Surfaces */
+  --bb-surface: #0e1014;
+  --bb-surface-raised: #12151a;
+  --bb-border: #252a33;
+  --bb-border-hairline: rgba(255, 255, 255, 0.09);
+
+  /* Text */
+  --bb-text: #e6eaef;
+  --bb-text-muted: #8b939e;
+  --bb-text-dim: #5c636d;
+
+  /* Brand */
+  --bb-accent: #3d9b6a;
+  --bb-accent-dim: #2a6e4a;
+  --bb-accent-bright: #5cb87f;
+  --bb-on-accent: #041208;
+
+  /* Wave bands */
+  --bb-wave-amber: #d4922a;
+  --bb-wave-white: #e8ece4;
+  --bb-wave-green: var(--bb-accent-bright);
+
+  --bb-danger: #c45c5c;
+  --bb-danger-border: #4a3030;
+
+  /* Pixel system */
+  --bb-pixel: 3px;
+  --bb-radius: 2px;
+  --bb-radius-pill: 999px;
+
+  --bb-space-xs: 8px;
+  --bb-space-sm: 12px;
+  --bb-space: 16px;
+  --bb-space-lg: 24px;
+  --bb-space-xl: 32px;
+
+  --bb-font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bb-font-pixel: 'Silkscreen', ui-monospace, monospace;
+
+  /* Legacy aliases (components migrating) */
+  --bg: var(--bb-canvas);
+  --bg-elevated: var(--bb-surface-raised);
+  --border: var(--bb-border);
+  --text: var(--bb-text);
+  --muted: var(--bb-text-muted);
+  --accent: var(--bb-accent);
+  --accent-pressed: var(--bb-accent-dim);
+  --danger: var(--bb-danger);
+  --radius: var(--bb-radius);
+  --space: var(--bb-space);
+  --font: var(--bb-font-body);
+}

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { authClient } from '../lib/auth-client';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
 import { useData } from '../store/DataContext';
@@ -30,6 +31,11 @@ export function SettingsPage() {
     } catch (e) {
       setImportError(e instanceof Error ? e.message : 'Import failed.');
     }
+  }
+
+  async function onSignOut() {
+    await authClient.signOut();
+    window.location.href = '/login';
   }
 
   async function onWipe() {
@@ -85,6 +91,13 @@ export function SettingsPage() {
         </div>
         {importError ? <p className="form-error">{importError}</p> : null}
         {message ? <p className="hint">{message}</p> : null}
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">Account</h2>
+        <button type="button" className="btn secondary" onClick={() => void onSignOut()}>
+          Sign out
+        </button>
       </section>
 
       <section className="card danger-zone">

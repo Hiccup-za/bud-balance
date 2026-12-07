@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const port = 4173;
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -21,8 +24,15 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'bun run build && bun run preview -- --host 127.0.0.1 --port 4173',
-    port: 4173,
+    command: 'bun run e2e:serve',
+    port,
     reuseExistingServer: !process.env.CI,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      BETTER_AUTH_URL: baseURL,
+      ENABLE_TEST_EMAIL_SENDER: '1',
+      ALLOWED_EMAIL: process.env.ALLOWED_EMAIL ?? 'e2e@bud-balance.test',
+    },
   },
 });

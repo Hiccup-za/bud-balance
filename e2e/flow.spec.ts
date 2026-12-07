@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { signInWithMagicLink } from './helpers/auth';
 import {
   computeSpendProjection,
   TRAILING_DAYS,
@@ -12,11 +13,12 @@ import type { AppData } from '../src/lib/types';
 const NOW = new Date('2026-12-06T14:00:00.000Z');
 
 test.describe('Bud Balance flow', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
     await page.addInitScript(() => {
       indexedDB.deleteDatabase('bud-balance');
     });
     await page.clock.install({ time: NOW });
+    await signInWithMagicLink(page, request);
     await page.goto('/?e2e=1');
     await expect(page.getByTestId('app-loading')).toBeHidden({ timeout: 15000 });
   });

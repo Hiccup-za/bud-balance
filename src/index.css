@@ -529,3 +529,33 @@ button.seg.active {
   text-align: center;
   padding-bottom: 24px;
 }
+
+.login-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space);
+  padding-top: calc(var(--space) + env(safe-area-inset-top, 0px));
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+.login-card h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+
+.login-form {
+  margin-top: 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.login-notice {
+  margin: 16px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}

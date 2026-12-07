@@ -8,6 +8,26 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bud_balance
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bud_balance
+      BETTER_AUTH_URL: http://127.0.0.1:4173
+      ALLOWED_EMAIL: e2e@bud-balance.test
+      ENABLE_TEST_EMAIL_SENDER: '1'
+      RESEND_API_KEY: re_ci_placeholder_not_used
     steps:
       - uses: actions/checkout@v4
 
@@ -17,6 +37,12 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Generate auth secret
+        run: echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Migrate database
+        run: bun run db:migrate
 
       - name: Lint
         run: bun run lint
@@ -36,14 +62,26 @@ jobs:
       - name: E2E tests
         run: bun run e2e
 
-      - name: Screenshots (seeded)
+      - name: Auth screenshots
         run: |
-          bun run preview -- --host 127.0.0.1 --port 4173 &
+          bun scripts/e2e-server.mts &
+          SERVER_PID=$!
+          sleep 3
+          bun scripts/auth-screenshots.ts
+          kill $SERVER_PID
+
+      - name: Screenshots (seeded, signed in)
+        run: |
+          bun scripts/e2e-server.mts &
+          SERVER_PID=$!
           sleep 3
           bun run screenshots
+          kill $SERVER_PID
 
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: artifacts/screenshots
+          path: |
+            artifacts/screenshots
+            /opt/cursor/artifacts/bud-balance-auth

@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AddStashSheet } from '../components/AddStashSheet';
 import { HoloLayers } from '../components/Holo';
 import { useHolo } from '../hooks/useHolo';
 import { Roll } from '../components/Roll';
 import { Modal } from '../components/Modal';
 import { PaceCard } from '../components/PaceCard';
+import { Payout, type PayoutInfo } from '../components/Payout';
 import { SlideToLog } from '../components/SlideToLog';
 import { useToast } from '../components/Toast';
 import { useNow } from '../hooks/useNow';
+import { haptic, payoutSound, rollReward } from '../lib/feedback';
+import { stashOrder, strainLook, strainVars, type StrainLook } from '../lib/foil';
 import { formatDate, formatRand } from '../lib/format';
 import {
   estimateSessionsLeft,
@@ -20,7 +23,6 @@ import {
   reUpBy,
   sessionsPerWeek,
   sessionValueCents,
-  strainHue,
 } from '../lib/glance';
 import { sessionsForStash } from '../lib/stashStats';
 import { useData } from '../store/DataContext';
@@ -31,6 +33,8 @@ export function HomePage() {
   const [now, refreshNow] = useNow();
   const [detailOpen, setDetailOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [payout, setPayout] = useState<PayoutInfo | null>(null);
+  const clearPayout = useCallback(() => setPayout(null), []);
 
   const active =
     data.stashes.find((s) => s.id === data.activeStashId && s.finishedAt === null) ?? null;
@@ -43,13 +47,29 @@ export function HomePage() {
   const reUp = left ? reUpBy(left, data.sessions, now) : null;
   const thisWeek = sessionsPerWeek(data.sessions, now, 1)[0]?.count ?? 0;
   const probablyDone = left !== null && left.leftHigh === 0;
+  const order = active ? stashOrder(data.stashes, active.id) : 0;
+  const look = active ? strainLook(active.name, order) : null;
 
-  async function quickLog() {
+  async function quickLog(origin?: { x: number; y: number }) {
     if (!active) return;
     const id = await logSession(active.id);
     refreshNow();
+    const session = used + 1;
+    const cost = Math.round(active.priceCents / Math.max(session, left?.expected ?? session));
+    const { rare, message, key } = rollReward(active.name);
+    payoutSound(rare);
+    haptic('payout');
+    setPayout({
+      key,
+      session,
+      cost: formatRand(cost),
+      message,
+      rare,
+      origin: origin ?? { x: window.innerWidth / 2, y: window.innerHeight - 140 },
+      palette: look?.palette ?? ['#ff7ad9', '#ffd66b', '#6bd5ff'],
+    });
     showToast({
-      message: `Lit. Session ${used + 1} on ${active.name}.`,
+      message: `Session ${session} on ${active.name}.`,
       actionLabel: 'Undo',
       onAction: () => void deleteSession(id),
     });
@@ -86,7 +106,7 @@ export function HomePage() {
   return (
     <div className="tonight" data-testid="page-home">
       {active ? (
-        <HoloStashCard hue={strainHue(active.name)}>
+        <HoloStashCard look={look!} name={active.name} order={order}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span className="px">Now smoking</span>
             <span className="px">
@@ -199,7 +219,12 @@ export function HomePage() {
 
         {active ? (
           <div className="log-dock rise" style={{ ['--d' as string]: 4 }}>
-            <SlideToLog label="slide to log a session" onComplete={quickLog} />
+            <SlideToLog
+              label="slide to light up"
+              pattern={look!.pattern}
+              tone={look!.tone}
+              onComplete={(origin) => quickLog(origin)}
+            />
             <div className="dock-row">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDetailOpen(true)} data-testid="log-detail-btn">
                 Time or note
@@ -224,19 +249,32 @@ export function HomePage() {
         />
       ) : null}
       {adding ? <AddStashSheet onClose={() => setAdding(false)} /> : null}
+      {payout ? <Payout key={payout.key} info={payout} onDone={clearPayout} /> : null}
     </div>
   );
 }
 
-function HoloStashCard({ hue, children }: { hue: number; children: ReactNode }) {
+function HoloStashCard({
+  look,
+  name,
+  order,
+  children,
+}: {
+  look: StrainLook;
+  name: string;
+  order: number;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLElement>(null);
-  useHolo(ref, 7);
+  useHolo(ref, 7, true);
   return (
     <section
       ref={ref}
       className="stash-card holo tilt rise"
       data-testid="active-stash-card"
-      style={{ ['--card-hue' as string]: `${hue}deg` }}
+      data-pattern={look.pattern}
+      data-tone={look.tone}
+      style={strainVars(name, order) as CSSProperties}
     >
       <HoloLayers />
       {children}
@@ -246,7 +284,7 @@ function HoloStashCard({ hue, children }: { hue: number; children: ReactNode }) 
 
 function HoloEmpty({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  useHolo(ref, 7);
+  useHolo(ref, 7, true);
   return (
     <section ref={ref} className="empty holo tilt rise" style={{ borderRadius: 30, minHeight: 280 }} data-testid="no-active-stash">
       <HoloLayers />

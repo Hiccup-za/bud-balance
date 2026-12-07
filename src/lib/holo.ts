@@ -17,6 +17,9 @@ type Entry = {
   visible: boolean;
   seed: number;
   maxTilt: number;
+  /** drift on its own and follow the phone's tilt (hero card only) */
+  idle: boolean;
+  lastWrite: string;
 };
 
 const entries = new Set<Entry>();
@@ -37,6 +40,8 @@ function tick(now: number) {
     let target: Vec;
     if (e.pointer) {
       target = e.pointer;
+    } else if (!e.idle) {
+      target = { px: 0.5, py: 0.42, glare: 0.45 };
     } else if (gyro && baseline && !still) {
       const dx = Math.max(-25, Math.min(25, gyro.gamma - baseline.gamma)) / 50;
       const dy = Math.max(-25, Math.min(25, gyro.beta - baseline.beta)) / 50;
@@ -62,6 +67,10 @@ function tick(now: number) {
 
 function write(e: Entry) {
   const { px, py, glare } = e.cur;
+  // skip repaints once a card has settled
+  const key = `${px.toFixed(3)}|${py.toFixed(3)}|${glare.toFixed(2)}`;
+  if (key === e.lastWrite) return;
+  e.lastWrite = key;
   const s = e.el.style;
   s.setProperty('--ry', `${((px - 0.5) * 2 * e.maxTilt).toFixed(2)}deg`);
   s.setProperty('--rx', `${(-(py - 0.5) * 2 * e.maxTilt * 0.75).toFixed(2)}deg`);
@@ -101,14 +110,19 @@ function enableGyro() {
 }
 
 /** Register an element as foil. Returns a cleanup function. */
-export function registerHolo(el: HTMLElement, opts: { maxTilt?: number } = {}): () => void {
+export function registerHolo(
+  el: HTMLElement,
+  opts: { maxTilt?: number; idle?: boolean } = {},
+): () => void {
   const entry: Entry = {
     el,
-    cur: { px: 0.5, py: 0.5, glare: 0.5 },
+    cur: { px: 0.5, py: 0.42, glare: 0.45 },
     pointer: null,
     visible: true,
     seed: Math.random() * 10,
     maxTilt: reduce() ? 0 : (opts.maxTilt ?? 10),
+    idle: opts.idle ?? false,
+    lastWrite: '',
   };
   write(entry);
 

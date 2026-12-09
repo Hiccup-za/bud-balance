@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { PaceCard } from '../components/PaceCard';
 import { useNow } from '../hooks/useNow';
 import { formatRand } from '../lib/format';
+import { purchasesOf } from '../lib/purchases';
 import { monthPace, sessionsPerWeek, smokedValueCents } from '../lib/glance';
 import { addZonedMonths, startOfZonedDay, startOfZonedMonth, TZ } from '../lib/timezone';
 import { useData } from '../store/DataContext';
@@ -12,7 +13,7 @@ const monthShort = new Intl.DateTimeFormat('en-ZA', { timeZone: TZ, month: 'shor
 
 type Entry =
   | { kind: 'session'; id: string; at: string; name: string; note?: string }
-  | { kind: 'purchase'; id: string; at: string; name: string; cents: number; grams: number };
+  | { kind: 'purchase'; id: string; at: string; name: string; cents: number; grams: number; reUp: boolean };
 
 export function HistoryPage() {
   const { data } = useData();
@@ -51,14 +52,17 @@ export function HistoryPage() {
         name: names.get(s.stashId) ?? 'Unknown stash',
         note: s.note,
       })),
-      ...data.stashes.map<Entry>((s) => ({
-        kind: 'purchase',
-        id: s.id,
-        at: s.purchasedAt,
-        name: s.name,
-        cents: s.priceCents,
-        grams: s.grams,
-      })),
+      ...data.stashes.flatMap((s) =>
+        purchasesOf(s).map<Entry>((p, i) => ({
+          kind: 'purchase',
+          id: p.id,
+          at: p.at,
+          name: s.name,
+          cents: p.priceCents,
+          grams: p.grams,
+          reUp: i > 0,
+        })),
+      ),
     ].sort((a, b) => b.at.localeCompare(a.at));
     const groups = new Map<string, Entry[]>();
     for (const e of entries) {
@@ -146,9 +150,12 @@ export function HistoryPage() {
                       e.kind === 'purchase' ? (
                         <div className="entry" key={`p-${e.id}`}>
                           <span>
-                            Bought <strong>{e.name}</strong> <span className="muted">· {e.grams} g</span>
+                            {e.reUp ? 'Re-upped' : 'Bought'} <strong>{e.name}</strong>{' '}
+                            <span className="muted">· {e.grams} g</span>
                           </span>
-                          <span className="buy foil">{formatRand(e.cents, { whole: e.cents % 100 === 0 })}</span>
+                          <span className="buy foil">
+                            {e.cents === 0 ? 'Free' : formatRand(e.cents, { whole: e.cents % 100 === 0 })}
+                          </span>
                         </div>
                       ) : (
                         <div className="entry" key={`s-${e.id}`}>

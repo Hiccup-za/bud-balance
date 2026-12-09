@@ -271,7 +271,10 @@ export function rankStrains(
       days: end ? Math.max(1, daysBetweenZoned(new Date(stash.purchasedAt), end)) : null,
     };
   });
-  const finished = rows.filter((r) => r.stash.finishedAt !== null && r.valueCents !== null);
+  // free bags would always win, so best value is picked among the ones you paid for
+  const finished = rows.filter(
+    (r) => r.stash.finishedAt !== null && r.valueCents !== null && r.stash.priceCents > 0,
+  );
   if (finished.length > 1) {
     const best = finished.reduce((a, b) => (b.valueCents! < a.valueCents! ? b : a));
     best.isBestValue = true;

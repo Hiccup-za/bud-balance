@@ -7,7 +7,9 @@ import { StashForm } from '../components/StashForm';
 import { useToast } from '../components/Toast';
 import { centsToRand } from '../lib/deriveStash';
 import { formatDate, formatDateTime, formatRand } from '../lib/format';
-import { strainLook, strainVars } from '../lib/foil';
+import { StrainFoilPicker } from '../components/FoilPicker';
+import { lookVars, stashLook, stashOrder } from '../lib/foil';
+import { purchasesOf } from '../lib/purchases';
 import { estimateSessionsLeft, formatLeftRange, rankStrains, type StrainRank } from '../lib/glance';
 import { sessionsForStash } from '../lib/stashStats';
 import type { Session, Stash } from '../lib/types';
@@ -84,8 +86,9 @@ function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number;
   const { stash } = rank;
   const ref = useRef<HTMLButtonElement>(null);
   useHolo(ref, 12);
-  const look = strainLook(stash.name, no - 1);
   const { data } = useData();
+  const look = stashLook(stash, data.stashes, data.foil);
+  const bags = purchasesOf(stash).length;
   const left = rank.isActive ? estimateSessionsLeft(stash, data.stashes, data.sessions) : null;
   const finished = stash.finishedAt !== null;
   return (
@@ -95,7 +98,7 @@ function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number;
       className={`strain-card holo tilt rise${finished ? ' finished' : ''}`}
       data-pattern={look.pattern}
       data-tone={look.tone}
-      style={{ ...(strainVars(stash.name, no - 1) as CSSProperties), ['--d' as string]: index + 1 }}
+      style={{ ...(lookVars(look) as CSSProperties), ['--d' as string]: index + 1 }}
       onClick={onOpen}
       data-testid="stash-row"
     >
@@ -123,17 +126,33 @@ function StrainCard({ rank, no, index, onOpen }: { rank: StrainRank; no: number;
         <span>{left ? `${formatLeftRange(left)} left` : rank.days ? `${rank.days} days` : 'new'}</span>
       </span>
       <span className="ln" style={{ width: '100%' }}>
-        <span>{stash.grams} g</span>
-        <span>{formatRand(stash.costPerGramCents, { whole: stash.costPerGramCents % 100 === 0 })}/g</span>
+        <span>
+          {stash.grams} g{bags > 1 ? ` · ${bags} bags` : ''}
+        </span>
+        <span>
+          {stash.priceCents === 0
+            ? 'Free'
+            : `${formatRand(stash.costPerGramCents, { whole: stash.costPerGramCents % 100 === 0 })}/g`}
+        </span>
       </span>
     </button>
   );
 }
 
 function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) {
-  const { data, updateStash, deleteStash, deleteSession, updateSession, finishStash, setActiveStash } = useData();
+  const {
+    data,
+    updateStash,
+    deleteStash,
+    deleteSession,
+    updateSession,
+    finishStash,
+    setActiveStash,
+    removePurchase,
+  } = useData();
   const { showToast } = useToast();
   const [editing, setEditing] = useState(false);
+  const [reupping, setReupping] = useState(false);
   const [editSession, setEditSession] = useState<Session | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -142,17 +161,23 @@ function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) 
   const rank = rankStrains(data.stashes, data.sessions, data.activeStashId).find((r) => r.stash.id === stash.id);
   const isActive = data.activeStashId === stash.id && stash.finishedAt === null;
   const visible = showAll ? sessions : sessions.slice(0, 8);
+  const purchases = purchasesOf(stash);
+
+  if (reupping) {
+    return <AddStashSheet reupId={stash.id} onClose={() => setReupping(false)} />;
+  }
 
   if (editing) {
     return (
       <Modal title={`Edit ${stash.name}`} onClose={() => setEditing(false)}>
         <StashForm
           submitLabel="Update"
+          amounts={purchases.length === 1}
           initial={{
             name: stash.name,
             grams: String(stash.grams),
             priceRand: String(centsToRand(stash.priceCents)),
-            costPerGramRand: String(centsToRand(stash.costPerGramCents)),
+            costPerGramRand: stash.priceCents === 0 ? '' : String(centsToRand(stash.costPerGramCents)),
             purchasedAt: stash.purchasedAt,
           }}
           onCancel={() => setEditing(false)}
@@ -192,13 +217,17 @@ function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) 
           </div>
         </div>
         <p className="muted" style={{ fontSize: 14 }}>
-          {stash.grams} g for {formatRand(stash.priceCents)} · bought {formatDate(stash.purchasedAt)}
+          {stash.grams} g {stash.priceCents === 0 ? 'free' : `for ${formatRand(stash.priceCents)}`}
+          {purchases.length > 1 ? ` across ${purchases.length} bags` : ''} · bought {formatDate(stash.purchasedAt)}
           {stash.finishedAt ? ` · finished ${formatDate(stash.finishedAt)}` : ''}
         </p>
 
         <div className="dock-row" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-foil btn-sm" onClick={() => setReupping(true)} data-testid="reup-btn">
+            Re-up
+          </button>
           {!isActive ? (
-            <button type="button" className="btn btn-foil btn-sm" onClick={async () => {
+            <button type="button" className="btn btn-sm" onClick={async () => {
               await setActiveStash(stash.id);
               showToast({ message: `Back on ${stash.name}.` });
               onClose();
@@ -206,7 +235,7 @@ function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) 
               Smoke this
             </button>
           ) : (
-            <button type="button" className="btn btn-sm" onClick={async () => {
+            <button type="button" className="btn btn-sm" data-testid="finish-stash-btn" onClick={async () => {
               await finishStash(stash.id);
               showToast({ message: `${stash.name} finished.`, actionLabel: 'Undo', onAction: () => void setActiveStash(stash.id) });
               onClose();
@@ -234,6 +263,39 @@ function StrainSheet({ stash, onClose }: { stash: Stash; onClose: () => void }) 
           >
             {confirmDelete ? 'Tap again to delete' : 'Delete'}
           </button>
+        </div>
+
+        {purchases.length > 1 ? (
+          <div>
+            <div className="px muted" style={{ marginBottom: 6 }}>Bags</div>
+            <ul className="session-list" data-testid="purchase-list">
+              {[...purchases].reverse().map((p, i) => (
+                <li key={p.id}>
+                  <span>
+                    {formatDate(p.at)} · {p.grams} g ·{' '}
+                    {p.priceCents === 0 ? 'free' : formatRand(p.priceCents, { whole: p.priceCents % 100 === 0 })}
+                    {i === purchases.length - 1 ? <span className="muted"> · first</span> : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ border: 0, color: 'var(--danger)' }}
+                    onClick={async () => {
+                      const undo = await removePurchase(stash.id, p.id);
+                      if (undo) showToast({ message: undo.label, actionLabel: 'Undo', onAction: () => void undo.restore() });
+                    }}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="px muted">Foil</div>
+          <StrainFoilPicker key={stash.name} name={stash.name} order={stashOrder(data.stashes, stash.id)} />
         </div>
 
         <div>

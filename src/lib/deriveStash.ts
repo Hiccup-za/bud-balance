@@ -20,9 +20,25 @@ function isProvided(n: number | null): n is number {
   return n !== null && Number.isFinite(n) && n > 0;
 }
 
-/** Derive the third stash field when any two of grams, price (R), and cost/g (R) are provided. */
-export function deriveStashFields(input: StashFieldInput): DeriveResult {
+/** Grams are in but no price at all: the bag may have been free. */
+export function isMissingPrice(input: StashFieldInput): boolean {
+  return (
+    isProvided(input.grams) && !isProvided(input.priceRand) && !isProvided(input.costPerGramRand)
+  );
+}
+
+/**
+ * Derive the third stash field when any two of grams, price (R), and cost/g (R) are provided.
+ * With `free`, grams alone are enough and the price is zero.
+ */
+export function deriveStashFields(
+  input: StashFieldInput,
+  opts: { free?: boolean } = {},
+): DeriveResult {
   const { grams, priceRand, costPerGramRand } = input;
+  if (opts.free && isMissingPrice(input)) {
+    return { ok: true, value: { grams: grams!, priceRand: 0, costPerGramRand: 0 } };
+  }
   const provided = [
     isProvided(grams),
     isProvided(priceRand),

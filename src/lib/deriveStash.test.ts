@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveStashFields, randToCents } from './deriveStash';
+import { deriveStashFields, isMissingPrice, randToCents } from './deriveStash';
 
 describe('deriveStashFields', () => {
   it('derives cost per gram from grams and price', () => {
@@ -37,5 +37,19 @@ describe('deriveStashFields', () => {
 describe('randToCents', () => {
   it('rounds to cents', () => {
     expect(randToCents(12.345)).toBe(1235);
+  });
+});
+describe('free bags', () => {
+  it('needs a price unless the bag is confirmed free', () => {
+    const input = { grams: 3.5, priceRand: null, costPerGramRand: null };
+    expect(isMissingPrice(input)).toBe(true);
+    expect(deriveStashFields(input).ok).toBe(false);
+    const r = deriveStashFields(input, { free: true });
+    expect(r).toEqual({ ok: true, value: { grams: 3.5, priceRand: 0, costPerGramRand: 0 } });
+  });
+
+  it('ignores the free flag when a price is given', () => {
+    const r = deriveStashFields({ grams: 10, priceRand: 250, costPerGramRand: null }, { free: true });
+    expect(r.ok && r.value.priceRand).toBe(250);
   });
 });

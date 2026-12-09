@@ -1,18 +1,38 @@
 import { useRef, useState } from 'react';
+import { FoilPreview, StrainFoilPicker } from '../components/FoilPicker';
 import { exportCsv } from '../lib/csv';
 import { exportJson } from '../lib/db';
 import { setSoundOn, soundOn } from '../lib/feedback';
+import { stashLook, stashOrder, strainKey, strainLook } from '../lib/foil';
 import { readHue, saveHue } from '../lib/hue';
 import { useData } from '../store/DataContext';
 
 export function SettingsPage() {
-  const { data, wipeAll, importData } = useData();
+  const { data, wipeAll, importData, setFoil } = useData();
+  const [scope, setScope] = useState<'all' | 'strain'>('all');
+  const [strainId, setStrainId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [hue, setHue] = useState(() => readHue());
   const [armed, setArmed] = useState(false);
   const [sound, setSound] = useState(() => soundOn());
+
+  // the card the preview shows: the one on the go, else the latest
+  const newest = [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+  const onTheGo = data.stashes.find((s) => s.id === data.activeStashId && !s.finishedAt) ?? newest[0];
+  const current = onTheGo
+    ? { name: onTheGo.name, look: stashLook(onTheGo, data.stashes, data.foil) }
+    : { name: 'Your strain', look: strainLook('Your strain', 0) };
+
+  // one entry per strain name, its newest bag
+  const strains = newest.filter(
+    (st, i) => newest.findIndex((x) => strainKey(x.name) === strainKey(st.name)) === i,
+  );
+  const picked = strains.find((st) => st.id === strainId) ?? strains[0];
+
+  const names = new Map(data.stashes.map((s) => [strainKey(s.name), s.name]));
+  const locked = Object.keys(data.foil?.byStrain ?? {}).map((key) => [key, names.get(key) ?? key] as const);
 
   async function downloadJson() {
     const json = await exportJson();
@@ -50,25 +70,100 @@ export function SettingsPage() {
     <div className="stack" data-testid="page-settings" style={{ maxWidth: 720 }}>
       <h1 className="display chrome page-title">You</h1>
 
-      <section className="tile hb" style={{ gap: 12 }}>
+      <section className="tile hb" style={{ gap: 12 }} data-testid="foil-settings">
         <span className="px tile-label">Foil</span>
-        <div className="hue-preview foil" aria-hidden="true" />
-        <label className="field">
-          <span>Shift the colours</span>
-          <input
-            type="range"
-            className="hue-range"
-            min={0}
-            max={359}
-            value={hue}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setHue(v);
-              saveHue(v);
-            }}
-            data-testid="hue-range"
-          />
-        </label>
+        <div className="seg seg-fill" role="group" aria-label="Which foil">
+          <button type="button" className="px" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+            All cards
+          </button>
+          <button
+            type="button"
+            className="px"
+            aria-pressed={scope === 'strain'}
+            onClick={() => setScope('strain')}
+            data-testid="foil-scope-strain"
+          >
+            One strain
+          </button>
+        </div>
+
+        {scope === 'all' ? (
+          <>
+            <FoilPreview look={current.look} name={current.name} caption="Your card" />
+            <label className="field">
+              <span>Shift every colour</span>
+              <input
+                type="range"
+                className="hue-range rainbow"
+                min={0}
+                max={359}
+                value={hue}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setHue(v);
+                  saveHue(v);
+                }}
+                data-testid="hue-range"
+              />
+            </label>
+            <p className="muted" style={{ fontSize: 13 }}>
+              Turns the rainbow on every card, this device only. Drag and watch the card above.
+            </p>
+          </>
+        ) : strains.length === 0 ? (
+          <p className="muted" style={{ fontSize: 14 }}>
+            Add a stash first, then give it its own foil here.
+          </p>
+        ) : (
+          <>
+            <label className="field">
+              <span>Strain</span>
+              <select
+                value={picked!.id}
+                onChange={(e) => setStrainId(e.target.value)}
+                data-testid="foil-strain"
+              >
+                {strains.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <StrainFoilPicker
+              key={strainKey(picked!.name)}
+              name={picked!.name}
+              order={stashOrder(data.stashes, picked!.id)}
+            />
+          </>
+        )}
+
+        {locked.length > 0 ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="px muted">Strains with their own foil</span>
+            <ul className="session-list">
+              {locked.map(([key, name]) => (
+                <li key={key}>
+                  <span>{name}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ border: 0 }}
+                    onClick={() =>
+                      void setFoil((prev) => {
+                        const byStrain = { ...prev.byStrain };
+                        delete byStrain[key];
+                        return { ...prev, byStrain };
+                      })
+                    }
+                  >
+                    Reset
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
 
       <section className="tile hb" style={{ gap: 12 }}>

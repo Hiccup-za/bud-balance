@@ -1,3 +1,4 @@
+import { purchasesOf } from './purchases';
 import type { Stash } from './types';
 import {
   addZonedMonths,
@@ -13,13 +14,14 @@ export function purchaseSpendInRangeCents(
 ): number {
   const start = rangeStart.getTime();
   const end = rangeEnd.getTime();
-  return stashes.reduce((sum, s) => {
-    const t = new Date(s.purchasedAt).getTime();
-    if (t >= start && t < end) {
-      return sum + s.priceCents;
+  let sum = 0;
+  for (const s of stashes) {
+    for (const p of purchasesOf(s)) {
+      const t = new Date(p.at).getTime();
+      if (t >= start && t < end) sum += p.priceCents;
     }
-    return sum;
-  }, 0);
+  }
+  return sum;
 }
 
 export function spendForCurrentWeekCents(stashes: Stash[], now: Date): number {

@@ -55,7 +55,13 @@ test.describe('Bud Balance flow', () => {
     await page.getByTestId('toast').getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByTestId('active-session-count')).toHaveText('3');
 
+    // Tonight has no time/note or finish buttons; finishing lives on the strain
+    await expect(page.getByTestId('log-detail-btn')).toHaveCount(0);
+    await expect(page.getByTestId('finish-stash-btn')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Strains' }).click();
+    await page.getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
     await page.getByTestId('finish-stash-btn').click();
+    await page.getByRole('link', { name: 'Tonight' }).click();
     await expect(page.getByTestId('no-active-stash')).toBeVisible();
 
     // Second stash: 10 g gave 3 sessions, so 5 g should give 1–2
@@ -78,8 +84,13 @@ test.describe('Bud Balance flow', () => {
     await expect(page.getByTestId('history-timeline')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
+    // Finished strains sit in the archive, collapsed until you open it
     await page.getByRole('link', { name: 'Strains' }).click();
-    await page.getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
+    await expect(page.getByTestId('stash-row')).toHaveCount(1);
+    await expect(page.getByTestId('archive-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('archive-toggle')).toContainText('1 finished');
+    await page.getByTestId('archive-toggle').click();
+    await page.getByTestId('strain-archive').getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
     await expect(page.getByTestId('strain-sheet')).toContainText('R100,00');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('strain-sheet')).toBeHidden();
@@ -91,6 +102,45 @@ test.describe('Bud Balance flow', () => {
     await page.getByTestId('wipe-btn').click();
     await page.getByRole('link', { name: 'Tonight' }).click();
     await expect(page.getByTestId('no-active-stash')).toBeVisible();
+  });
+
+  test('free bag needs confirming, re-up adds to the strain, foil is set per strain', async ({ page }) => {
+    // No price: Save stays off until the bag is confirmed free
+    await page.getByTestId('add-first-stash').click();
+    await page.getByTestId('stash-name').fill('Gift Haze');
+    await page.getByTestId('stash-grams').fill('3.5');
+    const save = page.getByRole('button', { name: 'Save' });
+    await expect(page.getByTestId('stash-derived-cpg')).toContainText('Was this one free?');
+    await expect(save).toBeDisabled();
+    await page.getByTestId('free-toggle').check();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByTestId('active-cpg')).toHaveText('Free bag');
+
+    // Typing a strain you've had offers a re-up instead
+    await page.getByRole('link', { name: 'Strains' }).click();
+    await page.getByTestId('add-stash-btn').click();
+    await page.getByTestId('stash-name').fill('gift haze');
+    await page.getByTestId('reup-hint').getByRole('button').click();
+    await expect(page.getByTestId('reup-strain')).toHaveValue(/.+/);
+    await page.getByTestId('stash-grams').fill('3.5');
+    await page.getByTestId('stash-price').fill('200');
+    await page.getByRole('button', { name: 'Add to Gift Haze' }).click();
+    await expect(page.getByTestId('stash-row')).toHaveCount(1);
+    await expect(page.getByTestId('stash-row')).toContainText('7 g · 2 bags');
+
+    await page.getByRole('link', { name: 'Tonight' }).click();
+    await expect(page.getByTestId('active-cpg')).toContainText('R200 across 2 bags');
+
+    // Give the strain its own foil and the Tonight card wears it
+    await page.getByRole('link', { name: 'Strains' }).click();
+    await page.getByTestId('stash-row').click();
+    await expect(page.getByTestId('purchase-list').locator('li')).toHaveCount(2);
+    await page.getByTestId('pattern-cosmos').click();
+    await expect(page.getByTestId('foil-preview')).toHaveAttribute('data-pattern', 'cosmos');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Tonight' }).click();
+    await expect(page.getByTestId('active-stash-card')).toHaveAttribute('data-pattern', 'cosmos');
   });
 });
 

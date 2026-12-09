@@ -9,37 +9,50 @@ import {
 } from 'react';
 import { emptyData, loadData, saveData, wipeData as wipeDb, importJson } from '../lib/db';
 import { deriveStashFields, randToCents } from '../lib/deriveStash';
+import { emptyFoilPrefs } from '../lib/foil';
 import { newId } from '../lib/id';
+import { purchasesOf, withPurchases } from '../lib/purchases';
 import { SEED_STORAGE_KEY, seedSampleData } from '../lib/seed';
-import type { AppData, Session, Stash } from '../lib/types';
+import type { AppData, FoilPrefs, Session, Stash } from '../lib/types';
 
 type UndoAction = {
   label: string;
   restore: () => Promise<void>;
 };
 
+type Amounts = {
+  grams: number | null;
+  priceRand: number | null;
+  costPerGramRand: number | null;
+  /** the user confirmed the bag was free, so no price is needed */
+  free?: boolean;
+};
+
 type DataContextValue = {
   data: AppData;
   loading: boolean;
   refresh: () => Promise<void>;
-  addStash: (input: {
-    name: string;
-    grams: number | null;
-    priceRand: number | null;
-    costPerGramRand: number | null;
-    purchasedAt: string;
-    finishPreviousActive: boolean;
-  }) => Promise<string | null>;
+  addStash: (
+    input: Amounts & {
+      name: string;
+      purchasedAt: string;
+      finishPreviousActive: boolean;
+    },
+  ) => Promise<string | null>;
   updateStash: (
     id: string,
-    input: {
+    input: Amounts & {
       name: string;
-      grams: number | null;
-      priceRand: number | null;
-      costPerGramRand: number | null;
       purchasedAt: string;
     },
   ) => Promise<string | null>;
+  /** Re-up: add a new bag to an existing strain and put it back on the go. */
+  addPurchase: (
+    stashId: string,
+    input: Amounts & { at: string; finishPreviousActive: boolean },
+  ) => Promise<string | null>;
+  removePurchase: (stashId: string, purchaseId: string) => Promise<UndoAction | null>;
+  setFoil: (update: (prev: FoilPrefs) => FoilPrefs) => Promise<void>;
   deleteStash: (id: string) => Promise<UndoAction>;
   finishStash: (id: string, finishedAt?: string) => Promise<void>;
   setActiveStash: (id: string) => Promise<void>;
@@ -119,22 +132,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
       refresh,
 
       async addStash(input) {
-        const derived = deriveStashFields({
-          grams: input.grams,
-          priceRand: input.priceRand,
-          costPerGramRand: input.costPerGramRand,
-        });
+        const derived = deriveStashFields(input, { free: input.free });
         if (!derived.ok) return derived.error;
 
-        const stash: Stash = {
-          id: newId(),
-          name: input.name.trim(),
-          grams: derived.value.grams,
-          priceCents: randToCents(derived.value.priceRand),
-          costPerGramCents: randToCents(derived.value.costPerGramRand),
-          purchasedAt: input.purchasedAt,
-          finishedAt: null,
-        };
+        const id = newId();
+        const stash: Stash = withPurchases(
+          {
+            id,
+            name: input.name.trim(),
+            grams: 0,
+            priceCents: 0,
+            costPerGramCents: 0,
+            purchasedAt: input.purchasedAt,
+            finishedAt: null,
+          },
+          [
+            {
+              id: newId(),
+              grams: derived.value.grams,
+              priceCents: randToCents(derived.value.priceRand),
+              at: input.purchasedAt,
+            },
+          ],
+        );
 
         await mutate((prev) => {
           let stashes = [...prev.stashes, stash];
@@ -153,28 +173,86 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
 
       async updateStash(id, input) {
-        const derived = deriveStashFields({
-          grams: input.grams,
-          priceRand: input.priceRand,
-          costPerGramRand: input.costPerGramRand,
-        });
+        const current = data.stashes.find((s) => s.id === id);
+        if (!current) return 'That strain is gone.';
+        const identity = { name: input.name.trim() };
+        // with several bags the amounts live on each purchase, so only rename here
+        if (purchasesOf(current).length > 1) {
+          await mutate((prev) => ({
+            ...prev,
+            stashes: prev.stashes.map((s) => (s.id === id ? { ...s, ...identity } : s)),
+          }));
+          return null;
+        }
+        const derived = deriveStashFields(input, { free: input.free });
         if (!derived.ok) return derived.error;
         await mutate((prev) => ({
           ...prev,
           stashes: prev.stashes.map((s) =>
             s.id === id
-              ? {
-                  ...s,
-                  name: input.name.trim(),
-                  grams: derived.value.grams,
-                  priceCents: randToCents(derived.value.priceRand),
-                  costPerGramCents: randToCents(derived.value.costPerGramRand),
-                  purchasedAt: input.purchasedAt,
-                }
+              ? withPurchases({ ...s, ...identity }, [
+                  {
+                    id: purchasesOf(s)[0]!.id,
+                    grams: derived.value.grams,
+                    priceCents: randToCents(derived.value.priceRand),
+                    at: input.purchasedAt,
+                  },
+                ])
               : s,
           ),
         }));
         return null;
+      },
+
+      async addPurchase(stashId, input) {
+        const derived = deriveStashFields(input, { free: input.free });
+        if (!derived.ok) return derived.error;
+        const purchase = {
+          id: newId(),
+          grams: derived.value.grams,
+          priceCents: randToCents(derived.value.priceRand),
+          at: input.at,
+        };
+        const finishedAt = new Date().toISOString();
+        await mutate((prev) => {
+          const previous = prev.activeStashId;
+          const stashes = prev.stashes.map((s) => {
+            if (s.id === stashId) {
+              return { ...withPurchases(s, [...purchasesOf(s), purchase]), finishedAt: null };
+            }
+            if (input.finishPreviousActive && s.id === previous && !s.finishedAt) {
+              return { ...s, finishedAt };
+            }
+            return s;
+          });
+          return { ...prev, stashes, activeStashId: stashId };
+        });
+        return null;
+      },
+
+      async removePurchase(stashId, purchaseId) {
+        const stash = data.stashes.find((s) => s.id === stashId);
+        if (!stash || purchasesOf(stash).length < 2) return null;
+        const snapshot = structuredClone(data);
+        await mutate((prev) => ({
+          ...prev,
+          stashes: prev.stashes.map((s) =>
+            s.id === stashId
+              ? withPurchases(s, purchasesOf(s).filter((p) => p.id !== purchaseId))
+              : s,
+          ),
+        }));
+        return {
+          label: 'Purchase removed.',
+          restore: async () => {
+            await saveData(snapshot);
+            setData(snapshot);
+          },
+        };
+      },
+
+      async setFoil(update) {
+        await mutate((prev) => ({ ...prev, foil: update(prev.foil ?? emptyFoilPrefs()) }));
       },
 
       async deleteStash(id) {

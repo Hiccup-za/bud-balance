@@ -202,7 +202,7 @@ p {
     radial-gradient(50% 45% at 45% 85%, var(--c3), transparent 70%),
     repeating-linear-gradient(118deg, hsl(345 95% 62%) 0.0%, hsl(28 96% 60%) 3.5%, hsl(58 96% 58%) 7.0%, hsl(140 85% 55%) 10.5%, hsl(188 95% 56%) 14.0%, hsl(238 90% 66%) 17.5%, hsl(288 85% 64%) 21.0%, hsl(345 95% 62%) 24.5%);
   background-size: 140% 140%, 140% 140%, 140% 140%, 300% 300%;
-  filter: none;
+  filter: hue-rotate(var(--hue, 0deg));
 }
 
 .holo[data-pattern='cosmos'] .hl-sparkle {
@@ -1196,6 +1196,10 @@ p {
   color: var(--muted);
 }
 
+.derived.warn {
+  color: var(--amber);
+}
+
 .form-error {
   color: var(--danger);
   font-size: 14px;
@@ -1242,6 +1246,44 @@ p {
 .seg button[aria-pressed='true'] {
   background: var(--text);
   color: var(--ink);
+}
+
+/* a segmented control that fills its row, buttons sharing the width */
+.seg-fill {
+  display: flex;
+  width: 100%;
+}
+
+.seg-fill button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+/* a tile you can tap */
+.tile-btn {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.tile-btn:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+.hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  font-size: 14px;
 }
 
 /* ── Sheet (dialog) ──────────────────────────────────────────── */
@@ -1365,6 +1407,41 @@ p {
   padding: 3px 6px;
   border-radius: 6px;
   background: var(--ink);
+}
+
+.archive {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.archive-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.archive-toggle:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+.archive-toggle .chev {
+  transition: transform 200ms ease;
+}
+
+.archive-toggle[aria-expanded='true'] .chev {
+  transform: rotate(180deg);
 }
 
 .add-card {
@@ -1544,9 +1621,108 @@ p {
   accent-color: #ff7ad9;
 }
 
-.hue-preview {
-  height: 18px;
-  border-radius: 9px;
+/* a rainbow track, so the slider shows what it does */
+.hue-range.rainbow {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hue-range.rainbow::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, hsl(0 92% 64%), hsl(60 92% 60%), hsl(120 80% 56%), hsl(180 90% 56%), hsl(240 90% 68%), hsl(300 85% 64%), hsl(360 92% 64%));
+}
+
+.hue-range.rainbow::-moz-range-track {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, hsl(0 92% 64%), hsl(60 92% 60%), hsl(120 80% 56%), hsl(180 90% 56%), hsl(240 90% 68%), hsl(300 85% 64%), hsl(360 92% 64%));
+}
+
+.hue-range.rainbow::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--ink), 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.hue-range.rainbow::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--ink), 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.hue-range.rainbow:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+/* a mini card that wears the foil you're picking */
+.foil-preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  max-width: 320px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 22px;
+  align-self: center;
+}
+
+.foil-preview .nm {
+  font-size: 24px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.foil-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #0b0a10;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pick[aria-pressed='true'] {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--ink);
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 /* ── Toast & loading ─────────────────────────────────────────── */

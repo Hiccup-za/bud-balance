@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useNow } from '../hooks/useNow';
-import { stashOrder, strainLook } from '../lib/foil';
+import { stashLook } from '../lib/foil';
 import { applyHue, readHue } from '../lib/hue';
 import { TZ } from '../lib/timezone';
 import { useData } from '../store/DataContext';
@@ -32,15 +32,14 @@ export function Layout() {
   const current =
     data.stashes.find((s) => s.id === data.activeStashId && !s.finishedAt) ??
     [...data.stashes].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt))[0];
-  const paletteKey = current ? `${current.name}|${stashOrder(data.stashes, current.id)}` : '';
+  const paletteKey = current ? stashLook(current, data.stashes, data.foil).palette.join('|') : '';
   useEffect(() => {
     const root = document.documentElement.style;
     if (!paletteKey) {
       ['--c1', '--c2', '--c3'].forEach((k) => root.removeProperty(k));
       return;
     }
-    const [name, order] = paletteKey.split('|');
-    const [c1, c2, c3] = strainLook(name!, Number(order)).palette;
+    const [c1, c2, c3] = paletteKey.split('|') as [string, string, string];
     root.setProperty('--c1', c1);
     root.setProperty('--c2', c2);
     root.setProperty('--c3', c3);

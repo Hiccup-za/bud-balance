@@ -20,6 +20,7 @@ export function StashesPage() {
   const [sort, setSort] = useState<'value' | 'recent'>('value');
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const ranked = useMemo(
     () => rankStrains(data.stashes, data.sessions, data.activeStashId, sort),
@@ -29,6 +30,13 @@ export function StashesPage() {
     const byDate = [...data.stashes].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt));
     return new Map(byDate.map((s, i) => [s.id, i + 1]));
   }, [data.stashes]);
+  const current = ranked.filter((r) => r.stash.finishedAt === null);
+  // finished strains are tucked away in the archive, newest finish first
+  const archived = ranked
+    .filter((r) => r.stash.finishedAt !== null)
+    .sort((a, b) =>
+      sort === 'recent' ? b.stash.finishedAt!.localeCompare(a.stash.finishedAt!) : 0,
+    );
   const best = ranked.find((r) => r.isBestValue);
   const open = openId ? data.stashes.find((s) => s.id === openId) ?? null : null;
 
@@ -59,7 +67,7 @@ export function StashesPage() {
       </div>
 
       <ul className="cards" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {ranked.map((r, i) => (
+        {current.map((r, i) => (
           <li key={r.stash.id}>
             <StrainCard rank={r} index={i} no={order.get(r.stash.id) ?? 0} onOpen={() => setOpenId(r.stash.id)} />
           </li>
@@ -75,6 +83,48 @@ export function StashesPage() {
           </button>
         </li>
       </ul>
+
+      {archived.length > 0 ? (
+        <section className="archive" aria-label="Archive">
+          <button
+            type="button"
+            className="archive-toggle"
+            aria-expanded={archiveOpen}
+            aria-controls="strain-archive"
+            onClick={() => setArchiveOpen((v) => !v)}
+            data-testid="archive-toggle"
+          >
+            <span className="px">Archive</span>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {archived.length} finished
+            </span>
+            <span style={{ flex: 1 }} />
+            <svg
+              className="chev"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          {archiveOpen ? (
+            <ul id="strain-archive" className="cards" style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="strain-archive">
+              {archived.map((r, i) => (
+                <li key={r.stash.id}>
+                  <StrainCard rank={r} index={i} no={order.get(r.stash.id) ?? 0} onOpen={() => setOpenId(r.stash.id)} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
 
       {adding ? <AddStashSheet onClose={() => setAdding(false)} /> : null}
       {open ? <StrainSheet stash={open} onClose={() => setOpenId(null)} /> : null}

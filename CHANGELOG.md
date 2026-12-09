@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - A bag with no price can only be saved after you confirm it was free; free bags show as "Free" and are left out of Best value.
 - Tonight now shows the strain card, then Since last and Re-up by, then the month so far, then the slider.
+- Finished strains move to an Archive section on Strains, collapsed by default.
 - Trends and spend count each bag on the day it was bought, and re-ups are labelled in the timeline.
 - The CSV export includes a row for every bag bought.
 - The colour shift slider now also affects the Cosmos foil.

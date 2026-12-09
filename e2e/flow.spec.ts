@@ -84,8 +84,13 @@ test.describe('Bud Balance flow', () => {
     await expect(page.getByTestId('history-timeline')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
+    // Finished strains sit in the archive, collapsed until you open it
     await page.getByRole('link', { name: 'Strains' }).click();
-    await page.getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
+    await expect(page.getByTestId('stash-row')).toHaveCount(1);
+    await expect(page.getByTestId('archive-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('archive-toggle')).toContainText('1 finished');
+    await page.getByTestId('archive-toggle').click();
+    await page.getByTestId('strain-archive').getByTestId('stash-row').filter({ hasText: 'E2E Kush' }).click();
     await expect(page.getByTestId('strain-sheet')).toContainText('R100,00');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('strain-sheet')).toBeHidden();
